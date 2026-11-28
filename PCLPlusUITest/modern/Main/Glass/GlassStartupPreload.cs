@@ -26,8 +26,6 @@ internal static class GlassStartupPreload
     private static Task<JObject?>? _release;
     private static ModLauncherUpdate.UpdateSource _releaseSource;
     private static ReleaseNotesPromptView? _notesView;
-    private static ModLauncherUpdate.UpdatePromptView? _updateView;
-    private static string? _updateTag;
     private static bool _notesViewDone, _updateViewDone;
     private static int _warmStep;
     private static readonly FormMain.PageType[] WarmPages = { FormMain.PageType.Download, FormMain.PageType.Setup, FormMain.PageType.Other };
@@ -77,12 +75,6 @@ internal static class GlassStartupPreload
             if (!_updateViewDone && _release is { IsCompleted: true } release)
             {
                 _updateViewDone = true;
-                string? tag = release.Status == TaskStatus.RanToCompletion ? release.Result?["tag_name"]?.ToString() : null;
-                if (tag is not null && ModLauncherUpdate.ShouldPromptForUpdate(tag, ModBase.VersionBaseName, Settings.Get<string>("ToolLauncherUpdateIgnoredTag")))
-                {
-                    _updateTag = tag;
-                    _updateView = Warm(new ModLauncherUpdate.UpdatePromptView(tag, _releaseSource), 570);
-                }
                 return;
             }
             // Pages the user most often opens next: built now (one per step) so the first visit does not stall.
@@ -143,10 +135,4 @@ internal static class GlassStartupPreload
         finally { Interlocked.CompareExchange(ref _release, null, release); }
     }
 
-    /// <summary>The prebuilt update prompt body for <paramref name="tag"/>, or null.</summary>
-    internal static ModLauncherUpdate.UpdatePromptView? TakeUpdateView(string tag, ModLauncherUpdate.UpdateSource source)
-    {
-        if (!string.Equals(tag, _updateTag, StringComparison.Ordinal) || source != _releaseSource) return null;
-        return Interlocked.Exchange(ref _updateView, null);
-    }
 }

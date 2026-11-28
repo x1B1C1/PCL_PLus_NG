@@ -57,26 +57,6 @@ namespace PCL
             => Settings.Get<int>("ToolLauncherUpdateSource") == (int)UpdateSource.GitHub ? UpdateSource.GitHub : UpdateSource.Cnb;
         private static string UpdateSourceName(UpdateSource Source) => Source == UpdateSource.GitHub ? "GitHub" : "CNB";
 
-        internal sealed class UpdatePromptView : StackPanel, IGlassDialogContent
-        {
-            public double PreferredWidth => 570;
-            internal readonly ComboBox SourcePicker = new() { Style = GlassDialogControls.Style("GlassPresentationComboBox"),
-                Width = 240, Height = 30, MinHeight = 30, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(18, 0, 0, 0) };
-            internal UpdateSource SelectedSource => SourcePicker.SelectedIndex == 1 ? UpdateSource.GitHub : UpdateSource.Cnb;
-            internal UpdatePromptView(string Tag, UpdateSource Source)
-            {
-                Children.Add(new TextBlock { Style = GlassDialogControls.Style("GlassPresentationTextStyle"), Text = "当前版本：" + ModBase.VersionBaseName + Constants.vbCrLf + (Tag.Contains("-") ? "最新预发布版：" : "最新正式版：") + Tag, Margin = new Thickness(2, 0, 2, 18), LineHeight = 24 });
-                SourcePicker.Items.Add("CNB（国内）");
-                SourcePicker.Items.Add("GitHub Releases");
-                SourcePicker.SelectedIndex = (int)Source;
-                System.Windows.Automation.AutomationProperties.SetName(SourcePicker, "本次下载源");
-                DockPanel Row = new DockPanel { Margin = new Thickness(2, 0, 2, 16) };
-                Row.Children.Add(new TextBlock { Style = GlassDialogControls.Style("GlassPresentationTextStyle"), Text = "本次下载源", VerticalAlignment = VerticalAlignment.Center });
-                Row.Children.Add(SourcePicker); Children.Add(Row);
-                TextBlock Note = new TextBlock { Text = "下载源选择仅本次生效。下载并校验完成后，启动器将自动替换并重新启动。", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 0, 2, 0) };
-                Note.SetResourceReference(TextBlock.ForegroundProperty, "GlassPresentationSecondary"); Children.Add(Note);
-            }
-        }
         internal sealed class UpdateTransport
         {
             internal Func<string, JObject> ReadJson = Url => JObject.Parse(ModNet.NetRequestByClient(Url, Accept: "application/json", Timeout: 5000, RequireJson: true));
@@ -265,13 +245,10 @@ namespace PCL
                     bool cnb = new Uri(ReleaseExecutable(selected)["browser_download_url"]!.ToString()).Host == "cnb.cool";
                     ValidateReleaseInfo(selected, cnb, PreferredUpdateChannel());
                     if (!NewerReleaseForChannel(selected["tag_name"]!.ToString(), ModBase.VersionBaseName, PreferredUpdateChannel())) { ModMain.Hint("当前没有更新的版本。"); return; }
-                    UpdatePromptView view = null;
-                    if (ModMain.MyMsgBoxConfirmContent("请选择本次更新的下载源。", "更新 PCL Living Fork", "下载并更新", () => { view = new UpdatePromptView(selected["tag_name"]!.ToString(), source); return view; }, "取消", IsWarn: false) != 1) return;
-                    UpdateSource downloadSource = source;
-                    ModBase.RunInUiWait(() => downloadSource = view.SelectedSource);
+                    if (ModMain.MyMsgBox("是否下载并安装该版本？下载完成后启动器会自动替换并重新启动。", "更新 PCL Living Fork", "下载并更新", "取消", IsWarn: false) != 1) return;
                     Settings.Set("ToolLauncherUpdateIgnoredTag", IgnoreTagAfterChoice(Settings.Get<string>("ToolLauncherUpdateIgnoredTag"), selected["tag_name"]!.ToString(), 1));
                     ClearDeferredUpdate();
-                    DownloadAndUpdate(selected, downloadSource);
+                    DownloadAndUpdate(selected, source);
                 }
                 catch (Exception error) { UpdateFailure(PclLogger.ModernizeRuntimeMessage(error.GetDisplay(false))); }
                 finally { Interlocked.Exchange(ref CheckRunning, 0); }
@@ -430,11 +407,10 @@ namespace PCL
                         StartupNoticeClosed?.GetAwaiter().GetResult();
                         if (!AutomaticCheckEnabled) return;
                     }
-                    UpdatePromptView View = Startup ? GlassStartupPreload.TakeUpdateView(Tag, Source) : null; UpdateSource DownloadSource = Source;
-                    int Choice = ModMain.MyMsgBoxConfirmContent("请选择本次更新的下载源。", "发现 PCL Living Fork 新版本", "下载并更新", () => { View ??= new UpdatePromptView(Tag, Source); return View; }, "暂不更新", IsWarn: false);
+                    UpdateSource DownloadSource = PreferredUpdateSource();
+                    int Choice = ModMain.MyMsgBox("是否下载并安装新版本？下载完成后启动器会自动替换并重新启动。", "发现 PCL Living Fork 新版本", "下载并更新", "暂不更新", IsWarn: false);
                     if (Choice == 1)
                     {
-                        ModBase.RunInUiWait(() => DownloadSource = View.SelectedSource);
                         Settings.Set("ToolLauncherUpdateIgnoredTag", IgnoreTagAfterChoice(IgnoredTag, Tag, Choice));
                         ClearDeferredUpdate();
                         DownloadAndUpdate(Info, DownloadSource);
