@@ -733,7 +733,8 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
             }
             catch (Exception ex)
             {
-                ModMain.Hint("恢复失败：" + ex.Message);
+                PCLPlus.Core.Diagnostics.PlusLog.Error("更新页", "恢复版本失败：" + ex);
+                ModMain.Hint("恢复失败，请稍后重试；详细原因已写入运行日志。");
             }
         }
 
@@ -769,7 +770,8 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
             }
             catch (Exception ex)
             {
-                ModMain.Hint("无法登记该安装包：" + ex.Message);
+                PCLPlus.Core.Diagnostics.PlusLog.Error("更新页", "登记本地版本失败：" + ex);
+                ModMain.Hint("无法登记该安装包，请确认它是完整的启动器程序。");
             }
         }
 
