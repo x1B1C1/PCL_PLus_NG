@@ -43,10 +43,6 @@ internal sealed class GlassLaunchOptionsPage : GlassWorkspacePage
             var hint = new GlassHint("这些设置只对该游戏版本生效，不影响其他版本。", GlassHint.Tone.Information, "HintIndieSetup") {
                 Margin = new Thickness(0, 0, 0, 15) };
             _sections.Children.Add(hint);
-            var personal = GlassSettingRows.Group(_sections, "个人游戏设置");
-            var sync = Choice("VersionPersonalOptionsSync", "跟随全局设置", "不同步，保留此版本的个人设置");
-            AssignValues(sync, "0", "1");
-            GlassSettingRows.Row(personal, "个人设置同步", "关闭后，此版本保留自己的按键、鼠标、视野和字幕等设置。", sync);
         }
         var arguments = GlassSettingRows.Group(_sections, "启动选项");
         if (_instance is null) BuildGlobalArguments(arguments);
