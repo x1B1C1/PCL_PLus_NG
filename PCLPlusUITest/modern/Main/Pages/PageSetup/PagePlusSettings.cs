@@ -153,9 +153,17 @@ public sealed class PagePlusSettings : GlassWorkspacePage
     private ComboBox BuildChannel()
     {
         GlassSettingRowStack group = GlassSettingRows.Group(_sections, "发布通道");
-        var channel = new ComboBox { Style = Theme.Style("GlassPresentationComboBox"), Width = 220, VerticalAlignment = VerticalAlignment.Center };
-        foreach (string label in new[] { "稳定版", "Beta 通道", "BF 高级通道" })
-            channel.Items.Add(new ComboBoxItem { Content = label });
+        var channel = new ComboBox {
+            Style = Theme.Style("GlassPresentationComboBox"), Width = 220,
+            VerticalAlignment = VerticalAlignment.Center,
+            ItemsSource = new[] { "稳定版", "Beta 通道", "BF 高级通道" }
+        };
+        channel.DropDownOpened += (_, _) => {
+            if (channel.ItemContainerGenerator.ContainerFromIndex((int)LauncherChannel.Bf) is ComboBoxItem advanced) {
+                advanced.IsEnabled = PlusKernel.Current.Advanced;
+                advanced.ToolTip = PlusKernel.Current.Advanced ? null : "未通过高级通道校验，暂不可用。";
+            }
+        };
         channel.SelectionChanged += (_, _) => {
             if (_reading || channel.SelectedIndex < 0) return;
             if (!PlusKernel.Current.TrySetChannel((LauncherChannel)channel.SelectedIndex, out string message)) {
@@ -280,10 +288,7 @@ public sealed class PagePlusSettings : GlassWorkspacePage
             _version.Text = typeof(PlusKernel).Assembly.GetName().Version?.ToString() ?? "未知";
 
             _channel.SelectedIndex = (int)kernel.Channel;
-            if (_channel.Items.Count > (int)LauncherChannel.Bf && _channel.Items[(int)LauncherChannel.Bf] is ComboBoxItem advanced) {
-                advanced.IsEnabled = kernel.Advanced;
-                advanced.ToolTip = kernel.Advanced ? null : "未通过高级通道校验，暂不可用。";
-            }
+            _channel.ToolTip = kernel.Advanced ? null : "BF 高级通道需要先通过设备或密钥校验。";
             _channelNote.Text = kernel.Advanced
                 ? "本机已通过高级通道校验，可在三个通道之间自由切换。"
                 : "本机未通过高级通道校验，只能在 Beta 与稳定版之间切换。";

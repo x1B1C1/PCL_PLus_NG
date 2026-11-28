@@ -20,9 +20,9 @@ internal static class PlusIntegration
         try {
             PlusKernel.Current.Initialize(null, ModBase.VersionBaseName, null, new LauncherVersionInstaller());
             PlusLog.Emitted += Forward;
-            // 启动器原生通道是唯一持久化来源；首次启动时把它换算成内核通道，避免两套通道各说各话。
-            if (ModLauncherUpdate.PreferredUpdateChannel() == ModLauncherUpdate.UpdateChannel.Stable)
-                PlusKernel.Current.TrySetChannel(LauncherChannel.Stable, out _);
+            // 内核通道是唯一来源：Beta/BF 必须真正接收预发布版，稳定版则关闭预发布，避免下拉框变成摆设。
+            if (PlusKernel.Current.Channel != LauncherChannel.Stable)
+                ModLauncherUpdate.ChangeUpdateChannel(1, () => true);
             Logger.Info("PCL‑Plus 业务内核已接入 Living Fork 宿主。", LogBehavior.None);
         }
         catch (Exception error) {
