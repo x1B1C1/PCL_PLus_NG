@@ -14,7 +14,6 @@ namespace PCL;
 public sealed class PagePlusSettings : GlassWorkspacePage
 {
     private readonly StackPanel _sections = new() { Margin = new Thickness(25, 16, 25, 20) };
-    private readonly TextBlock _hwid;
     private readonly TextBlock _accessState;
     private readonly TextBlock _networkState;
     private readonly TextBlock _channelNote;
@@ -27,7 +26,6 @@ public sealed class PagePlusSettings : GlassWorkspacePage
 
     internal PagePlusSettings()
     {
-        _hwid = Theme.Text("");
         _accessState = Theme.Text("");
         _networkState = Theme.Text("");
         _channelNote = Theme.Text("");
@@ -78,9 +76,10 @@ public sealed class PagePlusSettings : GlassWorkspacePage
         };
         var hwidBox = new TextBox {
             Text = PlusKernel.Current.Initialized ? PlusKernel.Current.Hwid.DeviceHwid : "尚未初始化",
-            IsReadOnly = true, Style = Theme.Style("GlassPresentationTextBox"), Width = 286,
+            IsReadOnly = true, Style = Theme.Style("GlassPresentationTextBox"), Width = 348, FontSize = 12.5,
             VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0)
         };
+        hwidBox.ToolTip = "原始 HWID，可完整复制后用于白名单登记。";
         AutomationProperties.SetName(hwidBox, "设备标识");
         GlassSettingRows.Row(group, "设备标识", "对外展示的是原始 HWID；校验时再以随机偏移生成衍生密文比对。",
             new StackPanel { Orientation = Orientation.Horizontal, Children = { hwidBox, copy } });
@@ -164,6 +163,9 @@ public sealed class PagePlusSettings : GlassWorkspacePage
                 Reload();
                 return;
             }
+            // 通道只保留一份来源：Plus 页决定后同步到启动器原生更新通道，避免两处设置互相覆盖。
+            ModLauncherUpdate.ChangeUpdateChannel(
+                channel.SelectedIndex == (int)LauncherChannel.Stable ? 0 : 1, () => true);
             ModMain.Hint(message, ModMain.HintType.Green);
             Reload();
         };
@@ -265,12 +267,10 @@ public sealed class PagePlusSettings : GlassWorkspacePage
         try {
             PlusKernel kernel = PlusKernel.Current;
             if (!kernel.Initialized) {
-                _hwid.Text = "尚未初始化";
                 _accessState.Text = "内核尚未就绪";
                 _networkState.Text = "尚未检测网络。";
                 return;
             }
-            _hwid.Text = kernel.Hwid.DeviceHwid;
             _accessState.Text = kernel.Access.Passed
                 ? $"已通过 · {kernel.Access.Source}"
                 : $"未通过 · {kernel.Access.Source}";

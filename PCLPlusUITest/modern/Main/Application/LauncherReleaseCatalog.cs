@@ -89,7 +89,7 @@ internal sealed class LauncherReleaseCatalog {
             if (update) LatestUpdateRelease ??= release;
             string info = !installable ? "仅可查看更新说明 · 无自动更新附件" : update ? "可更新 · 点击下载并更新" :
                 outsideChannel ? "当前更新通道未启用 · 可查看更新说明" : comparison < 0 ? "历史版本 · 可查看更新说明" : "已发布 · 可查看更新说明";
-            string reason = outsideChannel ? "当前仅接收正式版更新。可在上方更新通道中开启预发布版更新。" :
+            string reason = outsideChannel ? "当前仅接收正式版更新。可在“Plus 设置 → 发布通道”中切换。" :
                 !installable ? "此发布没有可用于自动更新的完整附件。" : "当前没有比此构建更新的版本。";
             unfiltered.Add(new(tag, release["name"]?.ToString() ?? string.Empty, info, release, preview, false, update, reason));
         }

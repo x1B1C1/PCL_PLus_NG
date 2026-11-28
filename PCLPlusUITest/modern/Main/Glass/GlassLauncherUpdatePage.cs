@@ -141,7 +141,6 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
         private readonly ContentControl _rows = new() { Focusable = false, IsTabStop = false };
         private readonly StackPanel _history = new();
         private readonly TextBox _searchInput;
-        private readonly ComboBox _updateChannel;
         private readonly CheckBox _automatic;
         // ---- 本地版本与回滚（PCL-Plus 内核） ----
         private readonly StackPanel _localRows = new();
@@ -204,17 +203,8 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
             };
             _search.Content = new Grid { Children = { _searchInput, searchHint, searchIcon, clearSearch } };
             _rows.Content = _history;
-            _updateChannel = UpdatePicker("更新通道", "仅接收正式版", "接收正式版和预发布版");
             _automatic = new CheckBox { Style = owner.StyleOf("GlassPresentationSwitch") };
             AutomationProperties.SetName(_automatic, "自动检查更新");
-            _updateChannel.SelectionChanged += (_, _) =>
-            {
-                if (_syncingSettings || !_owner.Live(_updateChannel) || _updateChannel.SelectedIndex < 0) return;
-                if (ModLauncherUpdate.ChangeUpdateChannel(_updateChannel.SelectedIndex, () =>
-                    ModMain.MyMsgBox("预发布版本可能包含尚未完成验证的改动。确定接收正式版和预发布版更新吗？",
-                        "启用预发布更新", "继续开启", "取消", IsWarn: true) == 1)) _catalog.ApplyChannel();
-                owner.Refresh();
-            };
             _automatic.Checked += ChangeAutomaticCheck;
             _automatic.Unchecked += ChangeAutomaticCheck;
 
@@ -599,14 +589,11 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
             _syncingSettings = true;
             try
             {
-                _updateChannel.SelectedIndex = (int)ModLauncherUpdate.PreferredUpdateChannel();
                 _automatic.IsChecked = ModLauncherUpdate.AutomaticCheckEnabled;
             }
             finally { _syncingSettings = false; }
             if (_settings.Children.Count > 0) return;
             _settings.Children.Add(SettingRow("自动检查更新", "启动或打开此页时检查可用版本", _automatic));
-            _settings.Children.Add(Divider());
-            _settings.Children.Add(SettingRow("更新通道", "预发布版可能包含尚未完成验证的改动", _updateChannel));
             _settings.Children.Add(Divider());
             var version = _owner.PlainText(ModBase.VersionBaseName);
             version.FontSize = 14;
@@ -620,13 +607,6 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
             };
             AutomationProperties.SetName(open, "打开发布页");
             _settings.Children.Add(SettingRow("发布页", "在浏览器中查看全部发布", open));
-        }
-
-        private ComboBox UpdatePicker(string name, params string[] options)
-        {
-            var picker = new ComboBox { Style = _owner.StyleOf("GlassPresentationComboBox"), ItemsSource = options };
-            AutomationProperties.SetName(picker, name);
-            return picker;
         }
 
         private void ChangeAutomaticCheck(object sender, RoutedEventArgs args)

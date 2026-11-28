@@ -4,6 +4,7 @@
 using System;
 using PCLPlus.Core.Diagnostics;
 using PCLPlus.Core.Hosting;
+using PCLPlus.Core.Update;
 
 namespace PCL;
 
@@ -19,6 +20,9 @@ internal static class PlusIntegration
         try {
             PlusKernel.Current.Initialize(null, ModBase.VersionBaseName, null, new LauncherVersionInstaller());
             PlusLog.Emitted += Forward;
+            // 启动器原生通道是唯一持久化来源；首次启动时把它换算成内核通道，避免两套通道各说各话。
+            if (ModLauncherUpdate.PreferredUpdateChannel() == ModLauncherUpdate.UpdateChannel.Stable)
+                PlusKernel.Current.TrySetChannel(LauncherChannel.Stable, out _);
             Logger.Info("PCL‑Plus 业务内核已接入 Living Fork 宿主。", LogBehavior.None);
         }
         catch (Exception error) {
