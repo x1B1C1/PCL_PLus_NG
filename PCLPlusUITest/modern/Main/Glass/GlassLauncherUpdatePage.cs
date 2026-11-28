@@ -6,7 +6,11 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -15,6 +19,8 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using Newtonsoft.Json.Linq;
+using PCLPlus.Core.Hosting;
+using PCLPlus.Core.Update;
 using PCLLF.Wpf.Glass;
 using PCLLF.Wpf.Motion;
 using Path = System.Windows.Shapes.Path;
@@ -135,8 +141,12 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
         private readonly ContentControl _rows = new() { Focusable = false, IsTabStop = false };
         private readonly StackPanel _history = new();
         private readonly TextBox _searchInput;
-        private readonly ComboBox _updateSource, _updateChannel;
+        private readonly ComboBox _updateChannel;
         private readonly CheckBox _automatic;
+        // ---- 本地版本与回滚（PCL-Plus 内核） ----
+        private readonly StackPanel _localRows = new();
+        private readonly TextBlock _localEmpty;
+        private readonly FrameworkElement _localCard;
         private bool _syncingSettings;
         private (int Revision, string Query)? _shownHistory;
         private static readonly Lazy<ImageSource> LegacyIcon = new(() =>
@@ -194,17 +204,9 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
             };
             _search.Content = new Grid { Children = { _searchInput, searchHint, searchIcon, clearSearch } };
             _rows.Content = _history;
-            _updateSource = UpdatePicker("更新源", "CNB（国内）", "GitHub Releases");
             _updateChannel = UpdatePicker("更新通道", "仅接收正式版", "接收正式版和预发布版");
             _automatic = new CheckBox { Style = owner.StyleOf("GlassPresentationSwitch") };
             AutomationProperties.SetName(_automatic, "自动检查更新");
-            _updateSource.SelectionChanged += (_, _) =>
-            {
-                if (_syncingSettings || !_owner.Live(_updateSource) || _updateSource.SelectedIndex < 0) return;
-                Settings.Set("ToolLauncherUpdateSource", _updateSource.SelectedIndex);
-                _catalog.Reset();
-                if (ModLauncherUpdate.AutomaticCheckEnabled) _owner.CheckNow();
-            };
             _updateChannel.SelectionChanged += (_, _) =>
             {
                 if (_syncingSettings || !_owner.Live(_updateChannel) || _updateChannel.SelectedIndex < 0) return;
@@ -319,7 +321,23 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
             history.Children.Add(header); history.Children.Add(_search); history.Children.Add(_listLoading); history.Children.Add(_rows); history.Children.Add(_empty);
             FrameworkElement historyPlate = Plate(history, new Thickness(0));
 
-            _stack.Children.Add(heroPlate); _stack.Children.Add(_notesCard); _stack.Children.Add(settingsPlate); _stack.Children.Add(historyPlate);
+            // ---------- Local version history and rollback ----------
+            var local = new StackPanel();
+            var localHeader = new Grid { Margin = new Thickness(2, 0, 2, 12) };
+            localHeader.ColumnDefinitions.Add(new ColumnDefinition());
+            localHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var localTitle = owner.PlainText("本地版本与回滚"); localTitle.FontSize = 16; localTitle.FontWeight = FontWeights.SemiBold;
+            var import = new Button { Content = "登记本地版本", Style = owner.StyleOf("GlassPresentationButton"), Height = 30, Padding = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
+            AutomationProperties.SetName(import, "登记本地版本");
+            import.Click += (_, _) => { if (owner.Live(import)) _ = RegisterLocalPackageAsync(); };
+            localHeader.Children.Add(localTitle); Grid.SetColumn(import, 1); localHeader.Children.Add(import);
+            _localEmpty = owner.PlainText("本地还没有归档其他版本。更新前请先登记安装包，之后即可从这里回滚。");
+            _localEmpty.FontSize = 12.5; _localEmpty.TextWrapping = TextWrapping.Wrap; _localEmpty.Margin = new Thickness(4, 6, 4, 10);
+            _localEmpty.SetResourceReference(TextBlock.ForegroundProperty, "GlassPresentationSecondary");
+            local.Children.Add(localHeader); local.Children.Add(_localEmpty); local.Children.Add(_localRows);
+            _localCard = Plate(local, new Thickness(0));
+
+            _stack.Children.Add(heroPlate); _stack.Children.Add(_notesCard); _stack.Children.Add(settingsPlate); _stack.Children.Add(historyPlate); _stack.Children.Add(_localCard);
 
             // ---------- Motion ----------
             bool snap() => !MotionPreferences.AllowsAnimation;
@@ -390,6 +408,7 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
 
             FillSettings();
             FillHistory();
+            FillLocalHistory();
 
             bool loading = _catalog.IsChecking;
             if (_wasLoading && !loading) _checkedTime = DateTime.Now;
@@ -580,7 +599,6 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
             _syncingSettings = true;
             try
             {
-                _updateSource.SelectedIndex = (int)ModLauncherUpdate.PreferredUpdateSource();
                 _updateChannel.SelectedIndex = (int)ModLauncherUpdate.PreferredUpdateChannel();
                 _automatic.IsChecked = ModLauncherUpdate.AutomaticCheckEnabled;
             }
@@ -588,15 +606,17 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
             if (_settings.Children.Count > 0) return;
             _settings.Children.Add(SettingRow("自动检查更新", "启动或打开此页时检查可用版本", _automatic));
             _settings.Children.Add(Divider());
-            _settings.Children.Add(SettingRow("更新源", "选择从哪里下载启动器更新", _updateSource));
-            _settings.Children.Add(Divider());
             _settings.Children.Add(SettingRow("更新通道", "预发布版可能包含尚未完成验证的改动", _updateChannel));
+            _settings.Children.Add(Divider());
+            var version = _owner.PlainText(ModBase.VersionBaseName);
+            version.FontSize = 14;
+            version.VerticalAlignment = VerticalAlignment.Center;
+            _settings.Children.Add(SettingRow("版本信息", "当前正在运行的启动器版本", version));
             _settings.Children.Add(Divider());
             var open = new Button { Content = "打开", Style = _owner.StyleOf("GlassPresentationButton"), MinWidth = 96, Padding = new Thickness(14, 0, 14, 0) };
             open.Click += (_, _) =>
             {
-                if (_owner.Live(open)) ModBase.OpenWebsite(ModLauncherUpdate.PreferredUpdateSource() == ModLauncherUpdate.UpdateSource.Cnb
-                    ? ModBase.LauncherCnbUrl + "/-/releases" : ModBase.LauncherReleasesUrl);
+                if (_owner.Live(open)) ModBase.OpenWebsite(ModBase.LauncherCnbUrl + "/-/releases");
             };
             AutomationProperties.SetName(open, "打开发布页");
             _settings.Children.Add(SettingRow("发布页", "在浏览器中查看全部发布", open));
@@ -660,6 +680,116 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
                         () => new ReleaseNotesView(release.Release["body"]?.ToString()));
                 };
                 _history.Children.Add(button);
+            }
+        }
+
+        private void FillLocalHistory()
+        {
+            _localRows.Children.Clear();
+            PlusKernel kernel = PlusKernel.Current;
+            if (!kernel.Initialized)
+            {
+                _localEmpty.Text = "PCL‑Plus 业务内核尚未就绪，版本历史暂不可用。";
+                _localEmpty.Visibility = Visibility.Visible;
+                return;
+            }
+
+            IReadOnlyList<VersionPreview> previews = kernel.Versions.Preview();
+            int restorable = previews.Count(preview => preview.State != VersionRestoreState.Current);
+            _localEmpty.Text = "本地还没有归档其他版本。更新前请先登记安装包，之后即可从这里回滚。";
+            _localEmpty.Visibility = restorable == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+            foreach (VersionPreview preview in previews)
+            {
+                var row = new DockPanel { LastChildFill = true };
+                var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                var heading = new DockPanel();
+                var title = _owner.PlainText(preview.Record.Version); title.FontWeight = FontWeights.SemiBold;
+                var state = _owner.PlainText(StateLabel(preview.State)); state.FontSize = 11.5; state.Margin = new Thickness(8, 0, 0, 0);
+                state.VerticalAlignment = VerticalAlignment.Center;
+                state.SetResourceReference(TextBlock.ForegroundProperty, "GlassPresentationSecondary");
+                heading.Children.Add(title); heading.Children.Add(state);
+                var note = _owner._resources.Note(preview.Summary + " · " + preview.Record.ChannelName, 12);
+                text.Children.Add(heading); text.Children.Add(note);
+                row.Children.Add(text);
+
+                var restore = new Button
+                {
+                    Content = "恢复此版本",
+                    Style = _owner.StyleOf("GlassPresentationButton"),
+                    Height = 30, MinWidth = 96, Padding = new Thickness(12, 0, 12, 0),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    IsEnabled = preview.CanRestore
+                };
+                AutomationProperties.SetName(restore, "恢复版本 " + preview.Record.Version);
+                string version = preview.Record.Version;
+                restore.Click += (_, _) => { if (_owner.Live(restore)) _ = RestoreLocalVersionAsync(version); };
+                DockPanel.SetDock(restore, Dock.Right);
+                restore.Margin = new Thickness(12, 6, 0, 6);
+                row.Children.Insert(0, restore);
+                _localRows.Children.Add(new Border { Padding = new Thickness(0, 4, 0, 4), Child = row });
+            }
+        }
+
+        private static string StateLabel(VersionRestoreState state) => state switch
+        {
+            VersionRestoreState.Current => "当前版本",
+            VersionRestoreState.ReadyLocal => "本地可直接恢复",
+            VersionRestoreState.NeedsDownload => "需要下载",
+            _ => "文件缺失"
+        };
+
+        private async Task RestoreLocalVersionAsync(string version)
+        {
+            PlusKernel kernel = PlusKernel.Current;
+            if (!kernel.Initialized) return;
+            if (ModMain.MyMsgBox($"确定要恢复到版本 {version} 吗？\r\n恢复前会校验安装包，启动器将关闭并在替换完成后重新启动。",
+                    "恢复此版本", "恢复", "取消", IsWarn: true) != 1) return;
+            try
+            {
+                VersionRestoreResult result = await kernel.Versions.RestoreAsync(version);
+                if (!result.Success) ModMain.Hint(result.Message);
+                else _owner.Refresh();
+            }
+            catch (Exception ex)
+            {
+                ModMain.Hint("恢复失败：" + ex.Message);
+            }
+        }
+
+        private async Task RegisterLocalPackageAsync()
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "选择启动器安装包",
+                Filter = "启动器安装包 (*.exe)|*.exe"
+            };
+            if (dialog.ShowDialog() != true) return;
+            string path = dialog.FileName;
+            try
+            {
+                string hash = await Task.Run(() =>
+                {
+                    using FileStream stream = File.OpenRead(path);
+                    return Convert.ToHexString(SHA256.HashData(stream));
+                });
+                await Task.Run(() => ModLauncherUpdate.ValidateExecutable(path, hash));
+                string version = FileVersionInfo.GetVersionInfo(path).ProductVersion;
+                if (string.IsNullOrWhiteSpace(version)) version = System.IO.Path.GetFileNameWithoutExtension(path);
+                PlusKernel.Current.Versions.Add(new LauncherVersionRecord
+                {
+                    Version = version,
+                    Channel = PlusKernel.Current.Channel,
+                    PackagePath = path,
+                    Sha256 = hash,
+                    RecordedAt = DateTimeOffset.Now
+                });
+                ModMain.Hint($"已登记版本 {version}，现在可以从本地恢复。");
+                _owner.Refresh();
+            }
+            catch (Exception ex)
+            {
+                ModMain.Hint("无法登记该安装包：" + ex.Message);
             }
         }
 

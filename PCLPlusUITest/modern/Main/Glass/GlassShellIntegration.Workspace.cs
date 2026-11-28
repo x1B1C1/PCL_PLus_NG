@@ -18,9 +18,9 @@ internal sealed partial class GlassShellIntegration {
 
     private bool IsWorkspaceRoute(Page page, Route route) => page switch {
         Page.Download => route == Route.DownloadInstall,
-        Page.Setup => route is Route.SetupLaunch or Route.SetupSystem or Route.SetupPersonal,
+        Page.Setup => route is Route.SetupLaunch or Route.SetupSystem or Route.SetupPlus,
         Page.Other => route == Route.OtherTest,
-        Page.InstanceSetup => route is Route.InstanceOverall or Route.InstanceSetup or Route.InstanceModify or Route.InstancePersonal or Route.InstancePackUpdate or Route.InstanceKeybindings or Route.InstanceClone or Route.InstanceRestorePoints or Route.InstanceExport or Route.InstanceMod or Route.InstanceModDisabled ||
+        Page.InstanceSetup => route is Route.InstanceOverall or Route.InstanceSetup or Route.InstanceModify or Route.InstancePackUpdate or Route.InstanceKeybindings or Route.InstanceClone or Route.InstanceRestorePoints or Route.InstanceExport or Route.InstanceMod or Route.InstanceModDisabled ||
             route is Route.InstanceMmcMove or Route.InstanceMmcPlatformOrigin &&
             _owner.GlassInstanceNavigation.Context.IsMmcFamily,
         _ => false
@@ -30,7 +30,7 @@ internal sealed partial class GlassShellIntegration {
         (Page.Download, Route.DownloadInstall) => ModMain.FrmDownloadInstall ??= new PageDownloadInstall(),
         (Page.Setup, Route.SetupLaunch) => GlobalLaunchOptions,
         (Page.Setup, Route.SetupSystem) => (GlassWorkspacePage)ModModpackMode.LauncherSettingsPage(),
-        (Page.Setup, Route.SetupPersonal) => ModMain.FrmSetupPersonal ??= new PageSetupPersonal(),
+        (Page.Setup, Route.SetupPlus) => ModMain.FrmSetupPlus ??= new PagePlusSettings(),
         (Page.Other, Route.OtherTest) => ModMain.FrmOtherTest ??= new PageOtherTest(),
         _ => (GlassWorkspacePage)_owner.GlassInstanceNavigation.GetPage(route)
     };

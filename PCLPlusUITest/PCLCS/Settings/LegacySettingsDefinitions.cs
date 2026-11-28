@@ -178,6 +178,7 @@ public static class LegacySettingsDefinitions {
         Add("UiLauncherEmail", false);
         Add("UiBackgroundMode", 0);
         Add("UiShellStyle", 1);
+        Add("UiGlassShellDisabled", false, LegacySettingSource.Registry);
         Add("UiGlassWallpaperPath", "");
         Add("UiBackgroundColorful", true);
         Add("UiBackgroundOpacity", hostDefault("UiBackgroundOpacity"));

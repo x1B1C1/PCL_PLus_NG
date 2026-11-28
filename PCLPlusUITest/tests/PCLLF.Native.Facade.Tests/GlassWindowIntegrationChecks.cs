@@ -580,11 +580,11 @@ internal static class GlassWindowIntegrationChecks {
             Native.Check(ReferenceEquals(window.PageRight, view.PageContentHost.Content) && ((FrameworkElement)view.PageContentHost.Content).FindName("TextBackupStoragePath") is TextBox,
                 "System settings constructed an old page or lost its backup directory editor.");
 
-            window.PageChange(FormMain.PageType.Setup, FormMain.PageSubType.SetupPersonal);
+            window.PageChange(FormMain.PageType.Setup, FormMain.PageSubType.SetupPlus);
             Refresh(window);
-            VisualAssetChecks.Pump(() => view.PageContentHost.Content is PageSetupPersonal, "the native synchronization settings open");
-            Native.Check(ReferenceEquals(window.PageRight, view.PageContentHost.Content) && ((FrameworkElement)view.PageContentHost.Content).FindName("TextSearch") is TextBox,
-                "Synchronization settings constructed an old page or lost its native search field.");
+            VisualAssetChecks.Pump(() => view.PageContentHost.Content is PagePlusSettings, "the Plus business settings open");
+            Native.Check(ReferenceEquals(window.PageRight, view.PageContentHost.Content),
+                "Plus settings constructed an old page.");
 
             window.PageChange(FormMain.PageType.Setup, FormMain.PageSubType.SetupUpdate);
             Refresh(window);

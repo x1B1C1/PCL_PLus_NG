@@ -15,7 +15,7 @@ internal static class GlassSettingsSidebar {
             Item("Java", SetupJava, GlassJavaGraphics.Icon),
             Item(pack ? "启动器" : "其他", SetupSystem, GlassSidebarIcons.System, reset: !pack),
             Item("更新", SetupUpdate, ModBase.Logo.IconButtonRefresh),
-            Item("游戏设置同步", SetupPersonal, ModBase.Logo.IconButtonPersonalSettings)
+            Item("Plus 设置", SetupPlus, ModBase.Logo.IconButtonShield)
         };
         if (!pack)
             choices.Insert(2, Item("个性化", SetupUI, GlassSidebarIcons.Personalization, reset: true));

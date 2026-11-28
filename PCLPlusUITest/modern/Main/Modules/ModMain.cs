@@ -54,7 +54,7 @@ namespace PCL
 
         // 设置页面声明
         public static PageSetupSystem FrmSetupSystem;
-        public static PageSetupPersonal FrmSetupPersonal;
+        public static PagePlusSettings FrmSetupPlus;
 #if LEGACY_LINK
 #endif
         // 其他页面声明

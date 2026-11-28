@@ -44,6 +44,7 @@ namespace PCL
                 {
                     Logger.Instance = new PclLogger() { logFolder = Paths.BaseThenName, MinLevel = ModBase.ModeDebug ? LogLevel.Trace : LogLevel.Info };
                     Settings.ImportCompatiblePclAccounts();
+                    PlusIntegration.Initialize();
                     try
                     {
                         Settings.EnsureMicrosoftCacheUpgrade();

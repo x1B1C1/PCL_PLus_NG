@@ -253,16 +253,6 @@ internal static class GlassProjectionRegressionChecks
     {
         var overview = new PageInstanceOverall();
         var adoption = (Button)overview.FindName("BtnMmcLegacyAdoption");
-        var personal = new PageSetupPersonal();
-        foreach (string name in new[] { "BtnImport", "BtnSaveGlobal" })
-            ((UIElement)personal.FindName(name)).Visibility = Visibility.Collapsed;
-        var scope = (TextBlock)personal.FindName("LabEditScope");
-        scope.Text = "跟随全局时只读。选择不同步后可编辑本版本。";
-        scope.Visibility = Visibility.Visible;
-        ((TextBlock)personal.FindName("LabSummary")).Text = "已选 41 项 · 方案有值 41 项 · 本版本可用 41 项";
-        var updated = (TextBlock)personal.FindName("LabUpdated");
-        updated.Text = "更新于 2026-11-17 17:58";
-        updated.Visibility = Visibility.Visible;
 
         static void Layout(FrameworkElement page, double width)
         {
@@ -295,20 +285,6 @@ internal static class GlassProjectionRegressionChecks
                 var manage = (GlassSettingGroup)overview.FindName("PanManage");
                 Frame(manage.Children.OfType<GlassSurface>().Single(surface => surface.Child is GlassSettingRowStack), "PanManage", 2);
             }
-            Layout(personal, width);
-            var surface = Frame((Border)personal.FindName("CardSearch"), "CardSearch", 12);
-            var search = (TextBox)personal.FindName("TextSearch");
-            Rect field = Bounds(search, surface);
-            double remaining = surface.ActualWidth - field.Right;
-            Native.Check(remaining >= 14 && Math.Abs(field.Left - remaining) <= 1.1,
-                $"The personal settings search is clipped at width {width}: left={field.Left:0.##}, right={remaining:0.##}.");
-            Rect At(string name) => Bounds((FrameworkElement)personal.FindName(name), personal);
-            Rect save = At("BtnApply"), refresh = At("BtnRefresh"), policy = At("ComboPolicy"), note = At("LabEditScope");
-            Native.Check(Math.Abs(save.Top - refresh.Top) <= 1 && refresh.Left - save.Right is >= 5 and <= 10 &&
-                note.Height > 0 && note.Bottom <= save.Top + 1 && policy.Top >= save.Bottom - 1,
-                $"Personal settings actions or policy help are out of alignment at width {width}.");
-            Native.Check(At("LabSummary").Right <= personal.ActualWidth + 1 && At("LabUpdated").Right <= personal.ActualWidth + 1,
-                $"The personal settings summary overflows at width {width}.");
         }
     }
 

@@ -117,7 +117,6 @@ internal sealed class GlassInstanceWorkspace
             Route.InstanceRestorePoints => new PageInstanceRestorePoints(),
             Route.InstanceClone => new PageInstanceClone(),
             Route.InstancePackUpdate => new PageInstancePackUpdate(),
-            Route.InstancePersonal => new PageSetupPersonal { IsInstanceContext = true },
             _ => throw new ArgumentOutOfRangeException(nameof(route))
         };
         _pages.Add(route, page);
@@ -143,7 +142,6 @@ internal sealed class GlassInstanceWorkspace
         };
         if (mmc || !hideModify) items.Add(Item(_context.ModifyTitle, Route.InstanceModify, mmc ? ModBase.Logo.IconButtonList : ModBase.Logo.IconButtonEdit, refresh: true));
         items.Add(Item("按键管理", Route.InstanceKeybindings, InstanceSidebarIcons.Keyboard, refresh: true));
-        items.Add(Item("基础设置同步", Route.InstancePersonal, ModBase.Logo.IconButtonPersonalSettings));
         items.Add(Header(_context.ToolsSectionTitle));
         items.Add(Item("整合包更新", Route.InstancePackUpdate, ModBase.Logo.IconButtonRefresh));
         if (!pack || mmc) items.Add(Item("导出", Route.InstanceExport, InstanceSidebarIcons.Export, refresh: true));

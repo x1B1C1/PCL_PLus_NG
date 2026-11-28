@@ -30,14 +30,13 @@ internal static class LocalFeatureChecks
         LaunchMoreSettingsChecks.Run(fixture);
         FileTaskShell.CloseUnshownHosts();
 
-        PersonalOptionsPageChecks.Run(fixture);
         string notices = AboutLicenses.Read("ThirdParty.txt");
         Native.Check(notices.Contains("Mozilla Public License Version 2.0",StringComparison.Ordinal) &&
             notices.Contains("licenses/MPL-COVERED-FILES.txt",StringComparison.Ordinal) &&
             notices.Contains("MeloongCore",StringComparison.Ordinal) && notices.Contains("MICROSOFT .NET LIBRARY",StringComparison.Ordinal) &&
             notices.Contains("GNU GENERAL PUBLIC LICENSE",StringComparison.Ordinal), "The actual about page is missing offline scope or third-party license texts.");
         fixture.AssertNoForbiddenIo();
-        Console.WriteLine("PASS local-features: mapped source assertions (" + executed + " executions), including the approved basic-only sync policy; actual Main files/DTO/UI, real Core controller and independent Windows CLR4 FOV/path API oracle. No real game/account/network.");
+        Console.WriteLine("PASS local-features: mapped source assertions (" + executed + " executions); actual Main files/DTO/UI, real Core controller and independent Windows CLR4 FOV/path API oracle. No real game/account/network.");
     }
     internal static void Check(string family, int line, bool condition, string? detail = null)
     {
