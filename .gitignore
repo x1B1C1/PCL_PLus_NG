@@ -1,0 +1,9 @@
+# PCLPlus LFUI 项目仓库根忽略规则（壳与内核共用）
+**/bin/
+**/obj/
+**/.vs/
+**/TestResults/
+*.user
+*.suo
+*.nupkg
+**/release-*/

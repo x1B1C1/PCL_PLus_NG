@@ -1,0 +1,28 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime"
+                    xml:space="preserve">
+
+    <!-- Layout system -->
+    <sys:String x:Key="Layout.Switch.Title">Switch layout</sys:String>
+    <sys:String x:Key="Layout.Switch.Body">You are about to switch to another interface layout. It changes the navigation structure, sidebar placement and page grouping — your instances, accounts and settings stay untouched.&#xA;&#xA;If it does not feel right, switch back from the same place.</sys:String>
+    <sys:String x:Key="Layout.Switch.Warn">Layout switching only affects appearance; theme packages and the liquid glass toggle keep their current state.</sys:String>
+    <sys:String x:Key="Layout.Switch.Continue">Switch</sys:String>
+    <sys:String x:Key="Layout.Switch.Cancel">Cancel</sys:String>
+    <sys:String x:Key="Layout.Switch.Success">Switched to "{0}".</sys:String>
+    <sys:String x:Key="Layout.Switch.Failed">Failed to switch layout: {0}</sys:String>
+    <sys:String x:Key="Layout.Name.PclOriginal">Classic layout</sys:String>
+    <sys:String x:Key="Layout.Name.LivingFork">Living Fork layout</sys:String>
+
+    <!-- Layout settings -->
+    <sys:String x:Key="Layout.Settings.Header">Interface layout</sys:String>
+    <sys:String x:Key="Layout.Settings.Active">Current layout</sys:String>
+    <sys:String x:Key="Layout.Settings.SkipWarning">Do not warn me when switching layouts</sys:String>
+    <sys:String x:Key="Layout.Settings.SkipWarning.ToolTip">A layout only changes navigation and page grouping; saves, accounts and settings are unaffected.</sys:String>
+
+    <!-- Glass settings -->
+    <sys:String x:Key="Glass.Settings.Header">Liquid glass</sys:String>
+    <sys:String x:Key="Glass.Settings.Enable">Use the liquid glass interface</sys:String>
+    <sys:String x:Key="Glass.Settings.Enable.ToolTip">Adds real refraction and inner highlights to the sidebar, cards and dialogs. Leave it off on slower machines.</sys:String>
+
+</ResourceDictionary>
