@@ -150,7 +150,7 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
         private bool _syncingSettings;
         private (int Revision, string Query)? _shownHistory;
         private static readonly Lazy<ImageSource> LegacyIcon = new(() =>
-            BrandArtwork.LoadBlue(
+            BrandArtwork.Load(
                 "pack://application:,,,/LivingPCL;component/Images/Branding/PlusLogo.png", 1024));
 
         // ---- Motion ----

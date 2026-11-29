@@ -1762,12 +1762,12 @@ public partial class GlassLauncherView : UserControl, IDisposable
         return image;
     }
 
-    private static ImageSource? _brandBlueLogo;
-    private static ImageSource BrandBlueLogo => _brandBlueLogo ??= LoadBrandBlueLogo();
-    private static ImageSource LoadBrandBlueLogo()
+    private static ImageSource? _brandMarkLogo;
+    private static ImageSource BrandMarkLogo => _brandMarkLogo ??= LoadBrandMarkLogo();
+    private static ImageSource LoadBrandMarkLogo()
     {
-        // 仅渲染层做蓝色调，原始品牌图不落盘、不改写；exe 与任务栏图标保持彩色。
-        return BrandArtwork.LoadBlue(
+        // 直接使用原始品牌图，保持彩色；原始文件不落盘、不改写。
+        return BrandArtwork.Load(
             "pack://application:,,,/LivingPCL;component/Images/Branding/PlusLogo.png", 96);
     }
 
@@ -1779,7 +1779,7 @@ public partial class GlassLauncherView : UserControl, IDisposable
         _splashRequested = false; // only once it can actually start (layout may not be ready on the first call)
         _splashActive = true;
         SetSplashUnderlay(0);
-        if (AppLogoImage.Source is null) AppLogoImage.Source = BrandBlueLogo;
+        if (AppLogoImage.Source is null) AppLogoImage.Source = BrandMarkLogo;
         // Reuse the same frozen bitmap for the splash; the brand mark is a raster image now, so a shared source is safe.
         try { SplashLogo.Source = BrandLogo; }
         catch (Exception error) when (error is System.IO.IOException or InvalidOperationException or NotSupportedException) { SplashLogo.Source = AppLogoImage.Source; }
@@ -2142,7 +2142,7 @@ public partial class GlassLauncherView : UserControl, IDisposable
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        if (AppLogoImage.Source is null) AppLogoImage.Source = BrandBlueLogo;
+        if (AppLogoImage.Source is null) AppLogoImage.Source = BrandMarkLogo;
         SyncSurfaceRegions();
         ScheduleLayout();
     }
