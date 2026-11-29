@@ -151,7 +151,7 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
         private (int Revision, string Query)? _shownHistory;
         private static readonly Lazy<ImageSource> LegacyIcon = new(() =>
             BrandArtwork.LoadBlue(
-                "pack://application:,,,/LivingPCL;component/Images/Branding/PlusLogo.png", 512));
+                "pack://application:,,,/LivingPCL;component/Images/Branding/PlusLogo.png", 1024));
 
         // ---- Motion ----
         private readonly SpringMotion _sweep, _arcPresence, _badgeMotion, _titleMotion, _notesMotion, _logoMotion, _installMotion, _heroMotion;
@@ -851,8 +851,8 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
         // The launcher's mark for a version: the PCL Plus brand icon.
         private FrameworkElement Mark(string version, double size)
         {
-            var image = new Image { Source = LegacyIcon.Value, Width = size, Height = size, Stretch = Stretch.Uniform };
-            RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+            var image = new Image { Source = LegacyIcon.Value, Width = size, Height = size, Stretch = Stretch.Uniform, UseLayoutRounding = true };
+            RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.Fant);
             return image;
         }
 

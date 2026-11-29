@@ -283,9 +283,10 @@
         </Border.OpacityMask>
         <Grid x:Name="ShellRoot" Background="{DynamicResource GlassWindowBrush}">
             <Image x:Name="CornerBrandMark" Source="/LivingPCL;component/Images/Branding/PlusLogo.png"
-                   Width="36" Height="36" HorizontalAlignment="Right" VerticalAlignment="Top"
-                   Margin="0,42,16,0" Stretch="Uniform" IsHitTestVisible="False" Opacity="0.92"
-                   Panel.ZIndex="40" RenderOptions.BitmapScalingMode="HighQuality" />
+                   Width="38" Height="38" HorizontalAlignment="Right" VerticalAlignment="Top"
+                   Margin="0,74,22,0" Stretch="Uniform" IsHitTestVisible="False" Opacity="0.94"
+                   UseLayoutRounding="True" SnapsToDevicePixels="True"
+                   Panel.ZIndex="40" RenderOptions.BitmapScalingMode="Fant" />
             <Grid x:Name="WorkspaceGrid" Margin="0,10,10,10">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition x:Name="NavigationColumn" Width="Auto" />
@@ -677,7 +678,7 @@
                     <Image x:Name="CrashBodySnapshot" Stretch="Fill" Visibility="Collapsed" IsHitTestVisible="False" />
                 </Grid>
             </Grid>
-            <Grid x:Name="WindowControlsSurface" Panel.ZIndex="5" HorizontalAlignment="Right" VerticalAlignment="Top" Background="Transparent" MouseLeftButtonDown="Chrome_MouseLeftButtonDown">
+            <Grid x:Name="WindowControlsSurface" Panel.ZIndex="5" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,12,12,0" Background="Transparent" MouseLeftButtonDown="Chrome_MouseLeftButtonDown">
                 <Canvas x:Name="WindowControlsWallpaperFrost" IsHitTestVisible="False" Visibility="Collapsed">
                     <Grid x:Name="WindowControlsBodyFrost" IsHitTestVisible="False">
                         <Grid.Effect>
