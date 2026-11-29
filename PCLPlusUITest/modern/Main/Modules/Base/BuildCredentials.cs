@@ -17,6 +17,10 @@ namespace PCL
         private static readonly Func<string> CurseForgeFactory = null;
         private static readonly Func<string> MicrosoftFactory = null;
 
+        // PCL_Plus 自身的 Azure 公共客户端，仅用于微软账号设备码登录。
+        // 开源构建没有注入凭据时使用该默认值；可用 PCL_MS_CLIENT_ID 覆盖。
+        private const string DefaultMicrosoftClientId = "c14b0370-8d75-42f8-b329-5b60d39e319f";
+
         private BuildCredentials()
         {
         }
@@ -33,7 +37,8 @@ namespace PCL
 
         internal static string ReadMicrosoftClientId()
         {
-            return Resolve("PCL_MS_CLIENT_ID", MicrosoftFactory);
+            string Value = Resolve("PCL_MS_CLIENT_ID", MicrosoftFactory);
+            return string.IsNullOrWhiteSpace(Value) ? DefaultMicrosoftClientId : Value;
         }
 
         private static string Resolve(string Variable, Func<string> Factory)
