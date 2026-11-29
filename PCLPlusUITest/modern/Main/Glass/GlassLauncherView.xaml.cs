@@ -1762,24 +1762,13 @@ public partial class GlassLauncherView : UserControl, IDisposable
         return image;
     }
 
-    private static ImageSource? _brandGrayLogo;
-    private static ImageSource BrandGrayLogo => _brandGrayLogo ??= LoadBrandGrayLogo();
-    private static ImageSource LoadBrandGrayLogo()
+    private static ImageSource? _brandBlueLogo;
+    private static ImageSource BrandBlueLogo => _brandBlueLogo ??= LoadBrandBlueLogo();
+    private static ImageSource LoadBrandBlueLogo()
     {
-        // 仅渲染层转灰度，原始品牌图不落盘、不改写。
-        BitmapImage image = new();
-        image.BeginInit();
-        image.UriSource = new Uri("pack://application:,,,/LivingPCL;component/Images/Branding/PlusLogo.png", UriKind.Absolute);
-        image.CacheOption = BitmapCacheOption.OnLoad;
-        image.EndInit();
-        image.Freeze();
-        FormatConvertedBitmap gray = new();
-        gray.BeginInit();
-        gray.Source = image;
-        gray.DestinationFormat = PixelFormats.Gray8;
-        gray.EndInit();
-        gray.Freeze();
-        return gray;
+        // 仅渲染层做蓝色调，原始品牌图不落盘、不改写；exe 与任务栏图标保持彩色。
+        return BrandArtwork.LoadBlue(
+            "pack://application:,,,/LivingPCL;component/Images/Branding/PlusLogo.png", 96);
     }
 
     private void StartSplashCore()
@@ -1790,7 +1779,7 @@ public partial class GlassLauncherView : UserControl, IDisposable
         _splashRequested = false; // only once it can actually start (layout may not be ready on the first call)
         _splashActive = true;
         SetSplashUnderlay(0);
-        if (AppLogoImage.Source is null) AppLogoImage.Source = BrandGrayLogo;
+        if (AppLogoImage.Source is null) AppLogoImage.Source = BrandBlueLogo;
         // Reuse the same frozen bitmap for the splash; the brand mark is a raster image now, so a shared source is safe.
         try { SplashLogo.Source = BrandLogo; }
         catch (Exception error) when (error is System.IO.IOException or InvalidOperationException or NotSupportedException) { SplashLogo.Source = AppLogoImage.Source; }
@@ -2153,7 +2142,7 @@ public partial class GlassLauncherView : UserControl, IDisposable
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        if (AppLogoImage.Source is null) AppLogoImage.Source = BrandGrayLogo;
+        if (AppLogoImage.Source is null) AppLogoImage.Source = BrandBlueLogo;
         SyncSurfaceRegions();
         ScheduleLayout();
     }
@@ -2797,4 +2786,5 @@ public partial class GlassLauncherView : UserControl, IDisposable
         _navigationHoverMotions.Clear();
     }
 }
+
 

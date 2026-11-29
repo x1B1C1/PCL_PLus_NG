@@ -150,23 +150,8 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
         private bool _syncingSettings;
         private (int Revision, string Query)? _shownHistory;
         private static readonly Lazy<ImageSource> LegacyIcon = new(() =>
-        {
-            var source = new BitmapImage();
-            source.BeginInit();
-            source.UriSource = new Uri("pack://application:,,,/LivingPCL;component/Images/Branding/PlusLogo.png");
-            source.CacheOption = BitmapCacheOption.OnLoad;
-            source.DecodePixelWidth = 512;
-            source.EndInit();
-            source.Freeze();
-            // 更新页大圆徽标做灰白处理；exe 与任务栏图标保持彩色。
-            var gray = new FormatConvertedBitmap();
-            gray.BeginInit();
-            gray.Source = source;
-            gray.DestinationFormat = PixelFormats.Gray8;
-            gray.EndInit();
-            gray.Freeze();
-            return gray;
-        });
+            BrandArtwork.LoadBlue(
+                "pack://application:,,,/LivingPCL;component/Images/Branding/PlusLogo.png", 512));
 
         // ---- Motion ----
         private readonly SpringMotion _sweep, _arcPresence, _badgeMotion, _titleMotion, _notesMotion, _logoMotion, _installMotion, _heroMotion;
