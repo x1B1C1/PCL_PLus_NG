@@ -70,6 +70,7 @@ public sealed class PlusKernel
             };
 
             ResetLegacyVersionHistory();
+            CleanupLegacyIdentityFiles();
 
             _updatePreferencesPath = Path.Combine(DataDirectory, "launcher-update.json");
             UpdatePreferences = UpdatePreferences.Load(_updatePreferencesPath);
@@ -184,6 +185,22 @@ public sealed class PlusKernel
     private static void DeleteIfExists(string path)
     {
         if (File.Exists(path)) File.Delete(path);
+    }
+
+    /// <summary>身份校验能力已下线，顺手清掉旧版本遗留的本地凭据文件。</summary>
+    private void CleanupLegacyIdentityFiles()
+    {
+        foreach (string name in new[] { "bf-key.sha256", "bf-keys.txt", "bf-whitelist.txt" })
+        {
+            try
+            {
+                DeleteIfExists(Path.Combine(DataDirectory, name));
+            }
+            catch (Exception error)
+            {
+                PlusLog.Warning("内核", $"清理旧身份文件 {name} 失败：{error.Message}");
+            }
+        }
     }
 
     private void EnsureInitialized()
