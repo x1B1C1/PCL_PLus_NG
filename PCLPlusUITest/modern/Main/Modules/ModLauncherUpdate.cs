@@ -187,7 +187,7 @@ namespace PCL
         {
             ValidateReleaseMetadata(Info, Channel);
             string Product = Info["product"]?.ToString();
-            if (!string.IsNullOrEmpty(Product) && !string.Equals(Product, ModBase.UpdateProductId, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(Product, ModBase.UpdateProductId, StringComparison.OrdinalIgnoreCase))
                 throw new Exception("更新清单的产品标识不属于 PCL Plus，已拒绝加载。");
             JObject Executable = ReleaseExecutable(Info), Manifest = HashAsset(Info);
             if (Executable["size"]?.Type != JTokenType.Integer || (long)Executable["size"] <= 0 || (long)Executable["size"] > 1024L * 1024 * 1024) throw new Exception("更新附件大小无效。");
