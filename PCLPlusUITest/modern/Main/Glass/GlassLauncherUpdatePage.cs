@@ -638,9 +638,10 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
                 2 => PCLPlus.Core.Update.LauncherChannel.Lf,
                 _ => PCLPlus.Core.Update.LauncherChannel.Stable
             };
-            // LF 分支与 Beta 一样接收预发布构建，具体产物由当前仓库的 LF 分支发布提供。
+            // LF 分支优先读取 latest-lf.json；Beta 与 LF 都接收预发布构建。
             ModLauncherUpdate.ChangeUpdateChannel(channel == PCLPlus.Core.Update.LauncherChannel.Stable ? 0 : 1, () => true);
             PlusKernel.Current.SyncChannel(channel);
+            ModLauncherUpdate.PreferLfManifest = channel == PCLPlus.Core.Update.LauncherChannel.Lf;
             _catalog.ApplyChannel();
             _owner.Refresh();
         }

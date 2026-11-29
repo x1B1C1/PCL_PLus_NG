@@ -25,6 +25,7 @@ internal static class PlusIntegration
             // 内核分支与原生更新通道保持一致：Beta / LF 分支接收预发布构建，稳定分支只接收正式版。
             ModLauncherUpdate.ChangeUpdateChannel(
                 PlusKernel.Current.Channel == LauncherChannel.Stable ? 0 : 1, () => true);
+            ModLauncherUpdate.PreferLfManifest = PlusKernel.Current.Channel == LauncherChannel.Lf;
             Logger.Info("PCL‑Plus 业务内核已接入 Living Fork 宿主。", LogBehavior.None);
         }
         catch (Exception error) {

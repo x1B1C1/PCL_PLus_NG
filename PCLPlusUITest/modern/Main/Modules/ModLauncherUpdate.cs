@@ -31,6 +31,8 @@ namespace PCL
         private const string ReleasePage = ModBase.LauncherReleasesUrl + "/latest";
         internal const string CnbManifestUrl = ModBase.LauncherCnbUrl + "/-/git/raw/updates/latest.json";
         internal const string CnbPreviewManifestUrl = ModBase.LauncherCnbUrl + "/-/git/raw/updates/latest-preview.json";
+        internal const string CnbLfManifestUrl = ModBase.LauncherCnbUrl + "/-/git/raw/updates/latest-lf.json";
+        internal static bool PreferLfManifest;
         internal const string GitHubLatestUrl = "https://api.github.com/repos/" + Repository + "/releases/latest";
         internal const string GitHubReleaseListUrl = "https://api.github.com/repos/" + Repository + "/releases?per_page=30";
         private const string GitHubReleaseCatalogUrl = "https://api.github.com/repos/" + Repository + "/releases?per_page=100";
@@ -262,12 +264,14 @@ namespace PCL
             JObject Best = null; Exception Failure = null;
             string[] Endpoints = Channel == UpdateChannel.Stable
                 ? Source == UpdateSource.GitHub ? new[] { GitHubLatestUrl, CnbManifestUrl } : new[] { CnbManifestUrl, GitHubLatestUrl }
-                : Source == UpdateSource.GitHub ? new[] { GitHubReleaseListUrl, CnbPreviewManifestUrl, GitHubLatestUrl, CnbManifestUrl } : new[] { CnbPreviewManifestUrl, GitHubReleaseListUrl, CnbManifestUrl, GitHubLatestUrl };
+                : PreferLfManifest
+                    ? Source == UpdateSource.GitHub ? new[] { CnbLfManifestUrl, GitHubReleaseListUrl, CnbPreviewManifestUrl, CnbManifestUrl } : new[] { CnbLfManifestUrl, CnbPreviewManifestUrl, GitHubReleaseListUrl, CnbManifestUrl }
+                    : Source == UpdateSource.GitHub ? new[] { GitHubReleaseListUrl, CnbPreviewManifestUrl, GitHubLatestUrl, CnbManifestUrl } : new[] { CnbPreviewManifestUrl, GitHubReleaseListUrl, CnbManifestUrl, GitHubLatestUrl };
             foreach (string Endpoint in Endpoints)
             {
                 try
                 {
-                    bool Cnb = Endpoint == CnbManifestUrl || Endpoint == CnbPreviewManifestUrl;
+                    bool Cnb = Endpoint == CnbManifestUrl || Endpoint == CnbPreviewManifestUrl || Endpoint == CnbLfManifestUrl;
                     JObject Info = null;
                     if (Endpoint == GitHubReleaseListUrl)
                     {
@@ -294,7 +298,7 @@ namespace PCL
                 catch (Exception ex)
                 {
                     ex.ThrowIfCanceled(); Failure = ex;
-                    Logger.Info("更新源暂不可用：" + (Endpoint == CnbManifestUrl || Endpoint == CnbPreviewManifestUrl ? "CNB" : "GitHub"));
+                    Logger.Info("更新源暂不可用：" + (Endpoint == CnbManifestUrl || Endpoint == CnbPreviewManifestUrl || Endpoint == CnbLfManifestUrl ? "CNB" : "GitHub"));
                 }
             }
             if (Best is not null) return Best;
