@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// 把 PCL‑Plus 内核的版本恢复请求交给 Living Fork 原生更新流程执行，避免再造一套替换逻辑。
+// 把 PCL_Plus 内核的版本恢复请求交给 Living Fork 原生更新流程执行，避免再造一套替换逻辑。
 #nullable enable
 using System;
 using System.Diagnostics;

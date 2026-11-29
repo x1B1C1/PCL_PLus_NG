@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// PCL Plus · 基岩版插拔模块页面。复用 Plus 的检测与启动服务，不改变 Java 主干。
+// PCL_Plus · 基岩版插拔模块页面。复用 Plus 的检测与启动服务，不改变 Java 主干。
 #nullable enable
 using System;
 using System.Windows;

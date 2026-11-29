@@ -401,7 +401,7 @@
                         <StackPanel x:Name="NavigationHeaderEndcap" Grid.Row="0" Height="104" VerticalAlignment="Top" Margin="0,6,0,0">
                             <Grid Height="56">
                                 <Image x:Name="AppLogoImage" Width="32" Height="32" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="15,0,0,0" Stretch="Uniform" IsHitTestVisible="False" />
-                                <TextBlock x:Name="RailBrandText" Style="{StaticResource GlassText}" FontFamily="{StaticResource GlassBrandFont}" Text="PCL Plus" FontSize="15.5" FontWeight="SemiBold" TextOptions.TextFormattingMode="Ideal" VerticalAlignment="Center" Margin="57,0,12,0" TextTrimming="CharacterEllipsis" Opacity="0" Visibility="Collapsed" IsHitTestVisible="False" RenderTransform="{StaticResource RailLabelTranslation}" />
+                                <TextBlock x:Name="RailBrandText" Style="{StaticResource GlassText}" FontFamily="{StaticResource GlassBrandFont}" Text="PCL_Plus" FontSize="15.5" FontWeight="SemiBold" TextOptions.TextFormattingMode="Ideal" VerticalAlignment="Center" Margin="57,0,12,0" TextTrimming="CharacterEllipsis" Opacity="0" Visibility="Collapsed" IsHitTestVisible="False" RenderTransform="{StaticResource RailLabelTranslation}" />
                             </Grid>
                             <UniformGrid Columns="2" Height="34" Margin="10,0,10,0" VerticalAlignment="Top">
                                 <Button x:Name="NavLunarButton" Style="{StaticResource GlassNavButton}" Height="30" Padding="0" Margin="2,0" Click="NavLunarButton_Click" ToolTip="Lunar Client" AutomationProperties.Name="Lunar Client">
@@ -453,7 +453,7 @@
                                     <Image.RenderTransform><ScaleTransform x:Name="SplashLogoScale" ScaleX="0.6" ScaleY="0.6" /></Image.RenderTransform>
                                 </Image>
                                 <StackPanel x:Name="SplashStatusContent">
-                                    <TextBlock x:Name="SplashTitle" Text="PCL Plus" FontFamily="{StaticResource GlassDisplayFont}" FontSize="26" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,22,0,0" Opacity="0" Foreground="{DynamicResource GlassTextBrush}">
+                                    <TextBlock x:Name="SplashTitle" Text="PCL_Plus" FontFamily="{StaticResource GlassDisplayFont}" FontSize="26" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,22,0,0" Opacity="0" Foreground="{DynamicResource GlassTextBrush}">
                                         <TextBlock.RenderTransform><TranslateTransform x:Name="SplashTitleShift" Y="14" /></TextBlock.RenderTransform>
                                     </TextBlock>
                                     <glass:BlockCurveLoader x:Name="SplashLoader" Width="40" Height="40" Margin="0,30,0,0" Opacity="0" IsActive="False" Foreground="{DynamicResource GlassTextBrush}" />

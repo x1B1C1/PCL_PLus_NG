@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// PCL Plus · Lunar Client 插拔模块页面。界面只做检测与启动，不接管账号/IPC。
+// PCL_Plus · Lunar Client 插拔模块页面。界面只做检测与启动，不接管账号/IPC。
 #nullable enable
 using System;
 using System.Windows;

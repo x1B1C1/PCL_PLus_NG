@@ -143,7 +143,7 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
         private readonly TextBox _searchInput;
         private readonly CheckBox _automatic;
         private readonly ComboBox _branch;
-        // ---- 本地版本与回滚（PCL-Plus 内核） ----
+        // ---- 本地版本与回滚（PCL_Plus 内核） ----
         private readonly StackPanel _localRows = new();
         private readonly TextBlock _localEmpty;
         private readonly FrameworkElement _localCard;
@@ -695,7 +695,7 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
             PlusKernel kernel = PlusKernel.Current;
             if (!kernel.Initialized)
             {
-                _localEmpty.Text = "PCL‑Plus 业务内核尚未就绪，版本历史暂不可用。";
+                _localEmpty.Text = "PCL_Plus 业务内核尚未就绪，版本历史暂不可用。";
                 _localEmpty.Visibility = Visibility.Visible;
                 return;
             }
@@ -848,7 +848,7 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
             return plate;
         }
 
-        // The launcher's mark for a version: the PCL Plus brand icon.
+        // The launcher's mark for a version: the PCL_Plus brand icon.
         private FrameworkElement Mark(string version, double size)
         {
             var image = new Image { Source = LegacyIcon.Value, Width = size, Height = size, Stretch = Stretch.Uniform, UseLayoutRounding = true };

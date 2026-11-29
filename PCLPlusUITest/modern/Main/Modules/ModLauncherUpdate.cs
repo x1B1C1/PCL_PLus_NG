@@ -188,7 +188,7 @@ namespace PCL
             ValidateReleaseMetadata(Info, Channel);
             string Product = Info["product"]?.ToString();
             if (!string.Equals(Product, ModBase.UpdateProductId, StringComparison.OrdinalIgnoreCase))
-                throw new Exception("更新清单的产品标识不属于 PCL Plus，已拒绝加载。");
+                throw new Exception("更新清单的产品标识不属于 PCL_Plus，已拒绝加载。");
             JObject Executable = ReleaseExecutable(Info), Manifest = HashAsset(Info);
             if (Executable["size"]?.Type != JTokenType.Integer || (long)Executable["size"] <= 0 || (long)Executable["size"] > 1024L * 1024 * 1024) throw new Exception("更新附件大小无效。");
             foreach (JObject Asset in new[] { Executable, Manifest })
@@ -448,7 +448,7 @@ namespace PCL
                 if (InstanceDeletionOperation.HasActiveOperations) throw new Exception("版本删除尚未完成，请稍后再更新启动器。");
                 string Folder = Path.Combine(Paths.Base, "PCL", "Updates"); Directory.CreateDirectory(Folder);
                 string Staged = Path.Combine(Folder, ModBase.LauncherExecutableName);
-                ModMain.Hint("正在下载 PCL Plus 更新……");
+                ModMain.Hint("正在下载 PCL_Plus 更新……");
                 string ExpectedHash = DownloadUpdate(ReleaseForDownloadSource(Info, Source), Staged);
                 if (ModNet.HasDownloadingTask()) throw new Exception("仍有下载任务正在进行。请等待任务结束后重试更新。");
                 string Target = Process.GetCurrentProcess().MainModule.FileName;

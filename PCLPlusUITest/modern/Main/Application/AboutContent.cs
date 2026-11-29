@@ -11,7 +11,7 @@ internal static class AboutContent
     internal static readonly Credit[] Authors = [
         new("龙腾猫跃", "PCL 原作者", "/LivingPCL;component/Images/Heads/LTCat.jpg", new("支持原作者", "https://meloong.com/afd/a/LTCat")),
         new("HerobrineXia", "PCL 协力开发者", "/LivingPCL;component/Images/Heads/HerobrineXia.png", null),
-        new("DDZmumo", "PCL Plus 维护者 · 功能与体验改进", "/LivingPCL;component/Images/Heads/DDZmumo.png", new("GitHub 主页", "https://github.com/DDZmumo")),
+        new("DDZmumo", "PCL_Plus 维护者 · 功能与体验改进", "/LivingPCL;component/Images/Heads/DDZmumo.png", new("GitHub 主页", "https://github.com/DDZmumo")),
         new(ModBase.LauncherTitle, "当前版本：%VERSION%", "/LivingPCL;component/Images/Branding/LivingPCL-256.png", new("检查更新", null)),
     ];
 
@@ -29,18 +29,18 @@ internal static class AboutContent
     ];
 
     internal static readonly string[] ProjectText = [
-        "PCL Plus 是基于 PCL 与 PCL Living Fork 的整合版本：界面沿用 Living Fork 原生外壳，业务侧接入 PCL‑Plus 内核。源码基线与许可说明见项目 NOTICE。",
+        "PCL_Plus 是基于 PCL 与 PCL Living Fork 的整合版本：界面沿用 Living Fork 原生外壳，业务侧接入 PCL_Plus 内核。源码基线与许可说明见项目 NOTICE。",
         "PCLLF 确认原创的独立源码采用 MPL-2.0；继承的 PCL 代码、混合来源及第三方组件保留各自许可。具体范围和完整协议可在本页下方离线查看。",
         "CurseForge 第三方 API 申请已获批。\n本版已接入正式 API Key。",
     ];
     internal static readonly Link[] ProjectLinks = [
-        new("项目仓库", "https://github.com/x1B1C1/PCLPlus-LFUI"),
+        new("项目仓库", "https://github.com/x1B1C1/PCL_Plus"),
         new("PCL 原作仓库", "https://github.com/Meloong-Git/PCL"),
     ];
 
     internal static readonly string[] LegalText = [
         "隐私声明与个人信息保护政策",
-        "PCL Plus 已移除匿名遥测上报功能，不向 PCL 作者或本项目发送此类统计与错误报告。\n微软登录、资源下载和 GitHub 更新检查仍会按相应功能发起网络请求。",
+        "PCL_Plus 已移除匿名遥测上报功能，不向 PCL 作者或本项目发送此类统计与错误报告。\n微软登录、资源下载和 GitHub 更新检查仍会按相应功能发起网络请求。",
         "其他信息",
         "Copyright © 成都瓜皮龙科技有限公司\r计算机软件著作权登记号：2020SR0875133\r违法违规行为举报投诉邮箱：admin@meloong.com\r非 MINECRAFT 官方产品。未经 MOJANG 或 MICROSOFT 批准，也不与 MOJANG 或 MICROSOFT 关联。",
     ];

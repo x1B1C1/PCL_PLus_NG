@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// PCL‑Plus 业务内核在 Living Fork 宿主中的唯一入口：只做生命周期初始化和日志转发。
+// PCL_Plus 业务内核在 Living Fork 宿主中的唯一入口：只做生命周期初始化和日志转发。
 #nullable enable
 using System;
 using System.Linq;
@@ -35,10 +35,10 @@ internal static class PlusIntegration
                         SandboxStatus.RestrictedMessage, "DS 沙箱环境", "确定", IsWarn: true)));
                 }
             }
-            Logger.Info("PCL‑Plus 业务内核已接入 Living Fork 宿主。", LogBehavior.None);
+            Logger.Info("PCL_Plus 业务内核已接入 Living Fork 宿主。", LogBehavior.None);
         }
         catch (Exception error) {
-            Logger.Warn(error, "PCL‑Plus 业务内核初始化失败，相关功能暂不可用");
+            Logger.Warn(error, "PCL_Plus 业务内核初始化失败，相关功能暂不可用");
         }
     }
 

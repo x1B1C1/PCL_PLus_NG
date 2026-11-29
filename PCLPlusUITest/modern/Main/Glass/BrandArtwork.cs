@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Copyright (c) 2026 PCL Plus contributors.
+// Copyright (c) 2026 PCL_Plus contributors.
 using System;
 using System.Windows.Media.Imaging;
 

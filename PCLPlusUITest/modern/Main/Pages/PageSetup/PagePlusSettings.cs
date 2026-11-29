@@ -1,5 +1,5 @@
-﻿// SPDX-License-Identifier: MPL-2.0
-// PCL‑Plus 业务设置页：由 PCL Living Fork 的原生设置组件承载，只包含 Plus 内核业务项。
+// SPDX-License-Identifier: MPL-2.0
+// PCL_Plus 业务设置页：由 PCL Living Fork 的原生设置组件承载，只包含 Plus 内核业务项。
 #nullable enable
 using System;
 using System.Windows;
@@ -92,7 +92,7 @@ public sealed class PagePlusSettings : GlassWorkspacePage
         GlassSettingRowStack group = GlassSettingRows.Group(_sections, Lang.Text("Plus.Kernel", "内核信息"));
         _version.FontSize = 13;
         _version.VerticalAlignment = VerticalAlignment.Center;
-        GlassSettingRows.Row(group, Lang.Text("Plus.KernelVersion", "PCL‑Plus 内核版本"),
+        GlassSettingRows.Row(group, Lang.Text("Plus.KernelVersion", "PCL_Plus 内核版本"),
             Lang.Text("Plus.KernelVersion.Hint", "业务内核随启动器一同发布，界面层保持独立。"), _version);
 
         var open = GlassDialogControls.Button(Lang.Text("Plus.OpenDirectory", "打开目录"));

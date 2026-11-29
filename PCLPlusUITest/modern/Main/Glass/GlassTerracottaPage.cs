@@ -149,7 +149,7 @@ internal sealed partial class GlassTerracottaPage : ContentControl, IDisposable
         {
             if (!PlusKernel.Current.Initialized)
             {
-                ModMain.Hint("PCL‑Plus 业务内核尚未就绪。");
+                ModMain.Hint("PCL_Plus 业务内核尚未就绪。");
                 return;
             }
             if (!Controller.CanChooseFlow)
@@ -223,7 +223,7 @@ internal sealed partial class GlassTerracottaPage : ContentControl, IDisposable
         private readonly Button _uninstall;
         private readonly TextBlock _uninstallDot;
 
-        // ---- IPv6 直连（PCL-Plus 内核） ----
+        // ---- IPv6 直连（PCL_Plus 内核） ----
         private readonly FrameworkElement _ipv6Plate;
         private readonly TextBlock _ipv6Status, _ipv6Detail, _ipv6Hint;
         private readonly Button _ipv6Toggle, _ipv6Refresh;
@@ -533,7 +533,7 @@ internal sealed partial class GlassTerracottaPage : ContentControl, IDisposable
             {
                 _ipv6Signature = signature;
                 _ipv6Status.Text = !ready ? "内核未就绪" : running ? "运行中" : kernel.Ipv6.Availability.Available ? "可用" : "不可用";
-                _ipv6Hint.Text = !ready ? "PCL‑Plus 业务内核尚未就绪，IPv6 直连暂不可用。"
+                _ipv6Hint.Text = !ready ? "PCL_Plus 业务内核尚未就绪，IPv6 直连暂不可用。"
                     : running ? $"正在 {kernel.Ipv6.Endpoint} 监听，已连接 {kernel.Ipv6.PeerCount} 个客户端。"
                     : kernel.Ipv6.Availability.Detail;
             }
@@ -555,7 +555,7 @@ internal sealed partial class GlassTerracottaPage : ContentControl, IDisposable
             PlusKernel kernel = PlusKernel.Current;
             if (!kernel.Initialized)
             {
-                ModMain.Hint("PCL‑Plus 业务内核尚未就绪。");
+                ModMain.Hint("PCL_Plus 业务内核尚未就绪。");
                 return;
             }
             try
@@ -583,7 +583,7 @@ internal sealed partial class GlassTerracottaPage : ContentControl, IDisposable
             PlusKernel kernel = PlusKernel.Current;
             if (!kernel.Initialized)
             {
-                ModMain.Hint("PCL‑Plus 业务内核尚未就绪。");
+                ModMain.Hint("PCL_Plus 业务内核尚未就绪。");
                 return Task.CompletedTask;
             }
             if (kernel.PlusLink.Role != PlusLinkRole.None)
@@ -620,7 +620,7 @@ internal sealed partial class GlassTerracottaPage : ContentControl, IDisposable
             PlusKernel kernel = PlusKernel.Current;
             if (!kernel.Initialized)
             {
-                ModMain.Hint("PCL‑Plus 业务内核尚未就绪。");
+                ModMain.Hint("PCL_Plus 业务内核尚未就绪。");
                 return Task.CompletedTask;
             }
             if (kernel.PlusLink.Role != PlusLinkRole.None)
@@ -652,7 +652,7 @@ internal sealed partial class GlassTerracottaPage : ContentControl, IDisposable
         {
             if (!PlusKernel.Current.Initialized)
             {
-                ModMain.Hint("PCL‑Plus 业务内核尚未就绪。");
+                ModMain.Hint("PCL_Plus 业务内核尚未就绪。");
                 return false;
             }
             if (!PlusKernel.Current.TryAcquireTerracotta(out string message))
