@@ -434,7 +434,7 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
 
         private void ApplyState(State state, string version)
         {
-            _subtitle.Text = version;
+            _subtitle.Text = version == ModBase.VersionBaseName ? ModBase.VersionInternal : version;
             _detail.Text = state switch
             {
                 State.Unchecked => "点击“检查更新”获取可用版本和版本历史",

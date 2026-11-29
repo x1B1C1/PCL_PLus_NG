@@ -64,7 +64,8 @@ public static partial class ModLauncherUpdate
             : new CurrentReleaseNotes { Version = ModBase.VersionBaseName, Markdown = summary ?? "", Url = ModBase.LauncherReleasesUrl };
         string caption = "基于 PCL 官方开源版的第三方版本。\r\n" +
             (notes.FromRelease ? "以下为当前版本的完整发布说明。" : "以下为当前版本的本地简述。");
-        int choice = ModMain.MyMsgBoxConfirmContent(caption, ModBase.LauncherDisplayName + " " + notes.Version + " 更新说明", "确定",
+        string notesTitle = notes.Version == ModBase.VersionBaseName ? ModBase.LauncherTitle : ModBase.LauncherDisplayName + " " + notes.Version;
+        int choice = ModMain.MyMsgBoxConfirmContent(caption, notesTitle + " 更新说明", "确定",
             () => prebuilt ?? new ReleaseNotesPromptView(notes.Markdown, FormMain.IsCurrentUpdateLogSuppressed, FormMain.PersistUpdateLogSuppression),
             CancelText: "查看发布页", IsWarn: false);
         if (choice == 2) ModBase.OpenWebsite(notes.Url);
