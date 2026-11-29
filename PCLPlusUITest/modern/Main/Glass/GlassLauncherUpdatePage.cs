@@ -211,7 +211,7 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
             _branch = new ComboBox {
                 Style = owner.StyleOf("GlassPresentationComboBox"), Width = 180,
                 VerticalAlignment = VerticalAlignment.Center,
-                ItemsSource = new[] { "稳定分支", "Beta 分支" }
+                ItemsSource = new[] { "稳定分支", "Beta 分支", "LF 分支" }
             };
             AutomationProperties.SetName(_branch, "目标分支");
             _branch.SelectionChanged += ChangeBranch;
@@ -598,7 +598,9 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
             try
             {
                 _automatic.IsChecked = ModLauncherUpdate.AutomaticCheckEnabled;
-                _branch.SelectedIndex = ModLauncherUpdate.PreferredUpdateChannel() == ModLauncherUpdate.UpdateChannel.Stable ? 0 : 1;
+                _branch.SelectedIndex = PlusKernel.Current.Initialized
+                    ? (int)PlusKernel.Current.Channel
+                    : ModLauncherUpdate.PreferredUpdateChannel() == ModLauncherUpdate.UpdateChannel.Stable ? 0 : 1;
             }
             finally { _syncingSettings = false; }
             if (_settings.Children.Count > 0) return;
@@ -629,9 +631,16 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
         private void ChangeBranch(object sender, SelectionChangedEventArgs args)
         {
             if (_syncingSettings || !_owner.Live(_branch) || _branch.SelectedIndex < 0) return;
-            int index = _branch.SelectedIndex == 0 ? 0 : 1;
-            ModLauncherUpdate.ChangeUpdateChannel(index, () => true);
-            PlusKernel.Current.SyncChannel(index == 0 ? PCLPlus.Core.Update.LauncherChannel.Stable : PCLPlus.Core.Update.LauncherChannel.Beta);
+            int index = Math.Clamp(_branch.SelectedIndex, 0, 2);
+            var channel = index switch
+            {
+                1 => PCLPlus.Core.Update.LauncherChannel.Beta,
+                2 => PCLPlus.Core.Update.LauncherChannel.Lf,
+                _ => PCLPlus.Core.Update.LauncherChannel.Stable
+            };
+            // LF 分支与 Beta 一样接收预发布构建，具体产物由当前仓库的 LF 分支发布提供。
+            ModLauncherUpdate.ChangeUpdateChannel(channel == PCLPlus.Core.Update.LauncherChannel.Stable ? 0 : 1, () => true);
+            PlusKernel.Current.SyncChannel(channel);
             _catalog.ApplyChannel();
             _owner.Refresh();
         }
@@ -843,15 +852,9 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
             return plate;
         }
 
-        // The launcher's mark for a version: the WPF edition's mark in the theme's text colour, or the classic icon.
+        // The launcher's mark for a version: the PCL Plus brand icon.
         private FrameworkElement Mark(string version, double size)
         {
-            if (LauncherEdition.IsWpf(version) && LauncherEdition.WpfMark is { } mark)
-            {
-                var path = new Path { Data = mark, Stretch = Stretch.Uniform, Width = size, Height = size };
-                path.SetResourceReference(Shape.FillProperty, "GlassPresentationText");
-                return path;
-            }
             var image = new Image { Source = LegacyIcon.Value, Width = size, Height = size, Stretch = Stretch.Uniform };
             RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
             return image;

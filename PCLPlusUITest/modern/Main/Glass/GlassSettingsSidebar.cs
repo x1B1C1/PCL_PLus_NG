@@ -11,14 +11,14 @@ internal static class GlassSettingsSidebar {
     internal static IReadOnlyList<GlassSidebarItem> Build(FormMain window) {
         bool pack = ModModpackMode.Enabled;
         var choices = new List<GlassSidebarItem> {
-            Item("启动", SetupLaunch, GlassSidebarIcons.Launch, reset: !pack),
-            Item("Java", SetupJava, GlassJavaGraphics.Icon),
-            Item(pack ? "启动器" : "其他", SetupSystem, GlassSidebarIcons.System, reset: !pack),
-            Item("更新", SetupUpdate, ModBase.Logo.IconButtonRefresh),
-            Item("Plus 设置", SetupPlus, ModBase.Logo.IconButtonShield)
+            Item(Lang.Text("Setup.Launch", "启动"), SetupLaunch, GlassSidebarIcons.Launch, reset: !pack),
+            Item(Lang.Text("Setup.Java", "Java"), SetupJava, GlassJavaGraphics.Icon),
+            Item(pack ? Lang.Text("Setup.Launcher", "启动器") : Lang.Text("Setup.Other", "其他"), SetupSystem, GlassSidebarIcons.System, reset: !pack),
+            Item(Lang.Text("Setup.Update", "更新"), SetupUpdate, ModBase.Logo.IconButtonRefresh),
+            Item(Lang.Text("Setup.Plus", "Plus 设置"), SetupPlus, ModBase.Logo.IconButtonShield)
         };
         if (!pack)
-            choices.Insert(2, Item("个性化", SetupUI, GlassSidebarIcons.Personalization, reset: true));
+            choices.Insert(2, Item(Lang.Text("Setup.Personalization", "个性化"), SetupUI, GlassSidebarIcons.Personalization, reset: true));
         return choices;
 
         GlassSidebarItem Item(string text, FormMain.PageSubType route, string icon, bool reset = false) => new() {

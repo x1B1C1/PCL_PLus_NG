@@ -37,6 +37,7 @@ public sealed class PlusKernel
     public UpdatePreferences UpdatePreferences { get; private set; } = new();
     public VersionHistoryService Versions { get; private set; } = null!;
     public Ipv6DirectLink Ipv6 { get; private set; } = null!;
+    public PlusLinkCoordinator PlusLink { get; private set; } = null!;
     public MultiplayerGate Gate { get; } = new();
 
     public LauncherChannel Channel => UpdatePreferences.Channel;
@@ -79,6 +80,7 @@ public sealed class PlusKernel
 
             Versions = new VersionHistoryService(DataDirectory, installer);
             Ipv6 = new Ipv6DirectLink();
+            PlusLink = new PlusLinkCoordinator();
 
             Versions.EnsureCurrent(
                 string.IsNullOrWhiteSpace(currentVersion) ? "0.0.0" : currentVersion,
@@ -147,6 +149,55 @@ public sealed class PlusKernel
         EnsureInitialized();
         await Ipv6.StopAsync().ConfigureAwait(false);
         Gate.Release("IPv6 直连");
+    }
+
+    /// <summary>创建 Plus 原生联机房间；房间能力密钥由邀请码携带，不写入日志。</summary>
+    public bool StartPlusLinkHost(int mcPort, out string message)
+    {
+        EnsureInitialized();
+        if (!Gate.TryAcquire("Plus 联机", out message)) return false;
+        Ipv6.RefreshAvailability();
+        string? address = Ipv6.Availability.Address;
+        if (string.IsNullOrWhiteSpace(address))
+        {
+            message = "当前没有可用的公网 IPv6 地址，Plus 联机暂不可用。";
+            Gate.Release("Plus 联机");
+            return false;
+        }
+        if (PlusLink.StartHost(address, mcPort, out message)) return true;
+        Gate.Release("Plus 联机");
+        return false;
+    }
+
+    /// <summary>用好友的 BSK- 邀请码加入 Plus 原生联机房间。</summary>
+    public bool JoinPlusLink(string inviteCode, out string message)
+    {
+        EnsureInitialized();
+        if (!Gate.TryAcquire("Plus 联机", out message)) return false;
+        Ipv6.RefreshAvailability();
+        string? address = Ipv6.Availability.Address;
+        if (string.IsNullOrWhiteSpace(address))
+        {
+            message = "当前没有可用的公网 IPv6 地址，Plus 联机暂不可用。";
+            Gate.Release("Plus 联机");
+            return false;
+        }
+        if (PlusLink.Join(inviteCode, address, out message)) return true;
+        Gate.Release("Plus 联机");
+        return false;
+    }
+
+    public bool AcceptPlusLinkAck(string ackCode, out string message)
+    {
+        EnsureInitialized();
+        return PlusLink.AcceptAck(ackCode, out message);
+    }
+
+    public void StopPlusLink()
+    {
+        if (!Initialized) return;
+        PlusLink.Stop();
+        Gate.Release("Plus 联机");
     }
 
     /// <summary>陶瓦联机启动前调用，确保没有其他联机方案在运行。</summary>

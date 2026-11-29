@@ -179,6 +179,7 @@ public static class LegacySettingsDefinitions {
         Add("UiBackgroundMode", 0);
         Add("UiShellStyle", 1);
         Add("UiGlassShellDisabled", false, LegacySettingSource.Registry);
+        Add("UiLanguage", "zh-CN", LegacySettingSource.Registry);
         Add("UiGlassWallpaperPath", "");
         Add("UiBackgroundColorful", true);
         Add("UiBackgroundOpacity", hostDefault("UiBackgroundOpacity"));

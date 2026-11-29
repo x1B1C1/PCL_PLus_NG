@@ -59,6 +59,8 @@ namespace PCL
 #endif
         // 其他页面声明
         public static PageOtherTest FrmOtherTest;
+        public static GlassLunarModulePage FrmLunarModule;
+        public static GlassBedrockModulePage FrmBedrockModule;
 
         // 登录页面声明
 

@@ -96,7 +96,7 @@ internal static class Lang
         ResourceDictionary? dictionary = null;
         try
         {
-            var uri = new Uri($"/PCL-Living-Fork.Modern;component/{ResourceBase}.{culture}.xaml", UriKind.Relative);
+            var uri = new Uri($"/LivingPCL;component/{ResourceBase}.{culture}.xaml", UriKind.Relative);
             dictionary = new ResourceDictionary { Source = uri };
         }
         catch (Exception error)

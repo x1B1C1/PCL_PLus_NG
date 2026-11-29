@@ -18,11 +18,13 @@ internal static class PlusIntegration
         if (_initialized) return;
         _initialized = true;
         try {
+            // 界面语言在窗口创建前应用，避免首屏先显示中文再闪切。
+            Lang.Apply(Settings.Get<string>("UiLanguage"));
             PlusLog.Emitted += Forward;
             PlusKernel.Current.Initialize(null, ModBase.VersionBaseName, null, new LauncherVersionInstaller());
-            // 内核分支与原生更新通道保持一致：Beta 分支接收预发布构建，稳定分支只接收正式版。
+            // 内核分支与原生更新通道保持一致：Beta / LF 分支接收预发布构建，稳定分支只接收正式版。
             ModLauncherUpdate.ChangeUpdateChannel(
-                PlusKernel.Current.Channel == LauncherChannel.Beta ? 1 : 0, () => true);
+                PlusKernel.Current.Channel == LauncherChannel.Stable ? 0 : 1, () => true);
             Logger.Info("PCL‑Plus 业务内核已接入 Living Fork 宿主。", LogBehavior.None);
         }
         catch (Exception error) {

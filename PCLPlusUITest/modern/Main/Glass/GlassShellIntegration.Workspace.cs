@@ -19,7 +19,7 @@ internal sealed partial class GlassShellIntegration {
     private bool IsWorkspaceRoute(Page page, Route route) => page switch {
         Page.Download => route == Route.DownloadInstall,
         Page.Setup => route is Route.SetupLaunch or Route.SetupSystem or Route.SetupPlus,
-        Page.Other => route == Route.OtherTest,
+        Page.Other => route is Route.OtherTest or Route.OtherLunar or Route.OtherBedrock,
         Page.InstanceSetup => route is Route.InstanceOverall or Route.InstanceSetup or Route.InstanceModify or Route.InstancePackUpdate or Route.InstanceKeybindings or Route.InstanceClone or Route.InstanceRestorePoints or Route.InstanceExport or Route.InstanceMod or Route.InstanceModDisabled ||
             route is Route.InstanceMmcMove or Route.InstanceMmcPlatformOrigin &&
             _owner.GlassInstanceNavigation.Context.IsMmcFamily,
@@ -32,6 +32,8 @@ internal sealed partial class GlassShellIntegration {
         (Page.Setup, Route.SetupSystem) => (GlassWorkspacePage)ModModpackMode.LauncherSettingsPage(),
         (Page.Setup, Route.SetupPlus) => ModMain.FrmSetupPlus ??= new PagePlusSettings(),
         (Page.Other, Route.OtherTest) => ModMain.FrmOtherTest ??= new PageOtherTest(),
+        (Page.Other, Route.OtherLunar) => ModMain.FrmLunarModule ??= new GlassLunarModulePage(),
+        (Page.Other, Route.OtherBedrock) => ModMain.FrmBedrockModule ??= new GlassBedrockModulePage(),
         _ => (GlassWorkspacePage)_owner.GlassInstanceNavigation.GetPage(route)
     };
 

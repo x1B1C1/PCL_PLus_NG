@@ -163,7 +163,7 @@ internal sealed partial class GlassTerracottaPage : ContentControl, IDisposable
         else if (choice == 2)
         {
             if (create) _ = _view.StartIpv6FromChoiceAsync();
-            else ModMain.Hint("IPv6 直连加入需要完整的联机协议，将在后续版本接入；当前请使用陶瓦联机加入。");
+            else _ = _view.JoinPlusLinkAsync();
         }
     }
 
@@ -578,29 +578,74 @@ internal sealed partial class GlassTerracottaPage : ContentControl, IDisposable
             _owner.Refresh();
         }
 
-        internal async Task StartIpv6FromChoiceAsync()
+        internal Task StartIpv6FromChoiceAsync()
         {
             PlusKernel kernel = PlusKernel.Current;
             if (!kernel.Initialized)
             {
                 ModMain.Hint("PCL‑Plus 业务内核尚未就绪。");
-                return;
+                return Task.CompletedTask;
             }
-            if (kernel.Ipv6.State == MultiplayerState.Running)
+            if (kernel.PlusLink.Role != PlusLinkRole.None)
             {
-                ModMain.Hint("IPv6 直连已在运行：" + kernel.Ipv6.Endpoint);
-                return;
+                ModMain.Hint("Plus 联机已经在运行，请先停止当前房间。");
+                return Task.CompletedTask;
             }
-            try
+
+            if (!kernel.StartPlusLinkHost(25565, out string message))
             {
-                string endpoint = await kernel.StartIpv6Async();
-                ModMain.Hint("IPv6 直连已启动，把地址发给好友即可：" + endpoint);
+                ModMain.Hint(message);
+                _owner.Refresh();
+                return Task.CompletedTask;
             }
-            catch (Exception ex)
+
+            string invite = kernel.PlusLink.InviteCode ?? "";
+            try { Clipboard.SetText(invite); } catch { }
+            ModMain.MyMsgBox(
+                "房间已创建，邀请码已复制到剪贴板。把它发给好友：\n\n" + invite +
+                "\n\n好友加入后会得到一段 ACK- 开头的回执码，粘贴到下一步即可完成校验。",
+                "Plus 联机 · 创建房间", "好");
+            string ack = ModMain.MyMsgBoxInput("粘贴好友回执码", "好友把 ACK- 开头的回执码发给你后，粘贴到这里。", "");
+            if (!string.IsNullOrWhiteSpace(ack))
             {
-                ModMain.Hint(ex.Message);
+                kernel.AcceptPlusLinkAck(ack.Trim(), out string result);
+                ModMain.Hint(result);
             }
             _owner.Refresh();
+            return Task.CompletedTask;
+        }
+
+        internal Task JoinPlusLinkAsync()
+        {
+            PlusKernel kernel = PlusKernel.Current;
+            if (!kernel.Initialized)
+            {
+                ModMain.Hint("PCL‑Plus 业务内核尚未就绪。");
+                return Task.CompletedTask;
+            }
+            if (kernel.PlusLink.Role != PlusLinkRole.None)
+            {
+                ModMain.Hint("Plus 联机已经在运行，请先停止当前房间。");
+                return Task.CompletedTask;
+            }
+
+            string invite = ModMain.MyMsgBoxInput("填写房主邀请码", "粘贴房主发来的 BSK- 开头的邀请码。", "");
+            if (string.IsNullOrWhiteSpace(invite)) return Task.CompletedTask;
+            if (!kernel.JoinPlusLink(invite.Trim(), out string message))
+            {
+                ModMain.Hint(message);
+                _owner.Refresh();
+                return Task.CompletedTask;
+            }
+
+            string ack = kernel.PlusLink.AckCode ?? "";
+            try { Clipboard.SetText(ack); } catch { }
+            ModMain.MyMsgBox(
+                "已发起连接，回执码已复制到剪贴板。把它发给房主：\n\n" + ack +
+                "\n\n房主确认后，在游戏的多人游戏里直接连接 127.0.0.1:" + kernel.PlusLink.ProxyPort + "。",
+                "Plus 联机 · 加入房间", "好");
+            _owner.Refresh();
+            return Task.CompletedTask;
         }
 
         private bool EnterTerracotta()

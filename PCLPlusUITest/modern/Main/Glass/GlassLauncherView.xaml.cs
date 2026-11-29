@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MPL-2.0
+﻿// SPDX-License-Identifier: MPL-2.0
 // Copyright (c) 2026 PCL Living Fork contributors.
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. If a copy of the MPL was not distributed with this
@@ -213,6 +213,7 @@ public partial class GlassLauncherView : UserControl, IDisposable
     public GlassLauncherView()
     {
         InitializeComponent();
+        ApplyLanguage();
 #if !OFFICIAL_RELEASE
         DevelopmentBaseline.Text = "基线版本 " + global::PCL.ModBase.ReleaseBaselineVersion;
         var stamp = typeof(GlassLauncherView).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
@@ -1101,10 +1102,38 @@ public partial class GlassLauncherView : UserControl, IDisposable
 
     private static string NavigationTitle(int page) => page switch
     {
-        0 => "主页", 1 => "资源中心", 2 => "联机", 3 => "设置", 4 => "更多",
-        5 => "选择实例", 6 => "任务管理", 7 => "实例管理", 8 => "资源详情", 9 => "帮助详情", 10 => "收藏",
-        _ => "页面选项",
+        0 => PCL.Lang.Text("Page.Home", "主页"),
+        1 => PCL.Lang.Text("Page.Resources", "资源中心"),
+        2 => PCL.Lang.Text("Page.Link", "联机"),
+        3 => PCL.Lang.Text("Page.Settings", "设置"),
+        4 => PCL.Lang.Text("Page.More", "更多"),
+        5 => PCL.Lang.Text("Page.InstanceSelect", "选择实例"),
+        6 => PCL.Lang.Text("Page.Tasks", "任务管理"),
+        7 => PCL.Lang.Text("Page.Instances", "实例管理"),
+        8 => PCL.Lang.Text("Page.ResourceDetail", "资源详情"),
+        9 => PCL.Lang.Text("Page.HelpDetail", "帮助详情"),
+        10 => PCL.Lang.Text("Page.Favorites", "收藏"),
+        _ => PCL.Lang.Text("Page.Options", "页面选项"),
     };
+
+    /// <summary>按当前语言刷新导航栏文案；语言切换后由设置页调用。</summary>
+    internal void ApplyLanguage()
+    {
+        SetNav(NavLaunch, NavLaunchText, "Nav.Launch", "启动");
+        SetNav(NavDownload, NavDownloadText, "Nav.Download", "下载");
+        SetNav(NavFavorites, NavFavoritesText, "Nav.Favorites", "收藏");
+        SetNav(NavLink, NavLinkText, "Nav.Link", "联机");
+        SetNav(NavSettings, NavSettingsText, "Nav.Settings", "设置");
+        SetNav(NavOther, NavOtherText, "Nav.More", "更多");
+    }
+
+    private static void SetNav(Button button, TextBlock label, string key, string fallback)
+    {
+        string text = PCL.Lang.Text(key, fallback);
+        label.Text = text;
+        button.ToolTip = text;
+        AutomationProperties.SetName(button, text);
+    }
     private double Radius(string resource) => ((CornerRadius)Resources[resource]).TopLeft;
     private bool ShouldSnapMotion => _state.ReduceMotion || !IsLoaded || _keyboardInteraction;
     internal bool AnimateInnerPageChanges => !ShouldSnapMotion;
@@ -1719,6 +1748,19 @@ public partial class GlassLauncherView : UserControl, IDisposable
         catch (Exception error) { Logger.Warn(error, "恢复启动界面失败"); }
     }
 
+    private static ImageSource? _brandLogo;
+    private static ImageSource BrandLogo => _brandLogo ??= LoadBrandLogo();
+    private static ImageSource LoadBrandLogo()
+    {
+        BitmapImage image = new();
+        image.BeginInit();
+        image.UriSource = new Uri("pack://application:,,,/LivingPCL;component/Images/Branding/LivingPCL-256.png", UriKind.Absolute);
+        image.CacheOption = BitmapCacheOption.OnLoad;
+        image.EndInit();
+        image.Freeze();
+        return image;
+    }
+
     private void StartSplashCore()
     {
         if (!_splashRequested || _splashActive) return;
@@ -1727,14 +1769,9 @@ public partial class GlassLauncherView : UserControl, IDisposable
         _splashRequested = false; // only once it can actually start (layout may not be ready on the first call)
         _splashActive = true;
         SetSplashUnderlay(0);
-        if (AppLogoImage.Source is null)
-        {
-            try { AppLogoImage.Source = (ImageSource)Application.LoadComponent(new Uri("/LivingPCL;component/Images/Branding/PCLLF.Logo.xaml", UriKind.Relative)); }
-            catch (Exception error) when (error is System.IO.IOException or InvalidOperationException or NotSupportedException) { }
-        }
-        // A separate instance: the logo's colour is a DynamicResource, which resolves through the one element a drawing is
-        // attached to — sharing the rail's instance left the large logo without a brush (invisible).
-        try { SplashLogo.Source = (ImageSource)Application.LoadComponent(new Uri("/LivingPCL;component/Images/Branding/PCLLF.Logo.xaml", UriKind.Relative)); }
+        if (AppLogoImage.Source is null) AppLogoImage.Source = BrandLogo;
+        // Reuse the same frozen bitmap for the splash; the brand mark is a raster image now, so a shared source is safe.
+        try { SplashLogo.Source = BrandLogo; }
         catch (Exception error) when (error is System.IO.IOException or InvalidOperationException or NotSupportedException) { SplashLogo.Source = AppLogoImage.Source; }
         SplashLayer.Visibility = Visibility.Visible;
         SplashLayer.Opacity = 1;
@@ -2095,11 +2132,7 @@ public partial class GlassLauncherView : UserControl, IDisposable
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        if (AppLogoImage.Source is null)
-        {
-            try { AppLogoImage.Source = (ImageSource)Application.LoadComponent(new Uri("/LivingPCL;component/Images/Branding/PCLLF.Logo.xaml", UriKind.Relative)); }
-            catch (Exception error) when (error is System.IO.IOException or InvalidOperationException or NotSupportedException) { }
-        }
+        if (AppLogoImage.Source is null) AppLogoImage.Source = BrandLogo;
         SyncSurfaceRegions();
         ScheduleLayout();
     }
@@ -2729,3 +2762,4 @@ public partial class GlassLauncherView : UserControl, IDisposable
         _navigationHoverMotions.Clear();
     }
 }
+
