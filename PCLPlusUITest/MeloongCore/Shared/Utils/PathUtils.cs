@@ -277,8 +277,34 @@ public static class PathUtils {
 public static class Paths {
     /// <summary>
     /// 可执行文件所在的文件夹。
+    /// 单文件发布时 <see cref="AppContext.BaseDirectory"/> 指向临时解包目录，
+    /// 该情况下改用真实进程路径，保证数据目录仍然落在 exe 旁边。
     /// </summary>
-    public static string Base => PathUtils.AddSlashSuffix(AppContext.BaseDirectory);
+    public static string Base {
+        get {
+            string appContextDirectory = AppContext.BaseDirectory;
+            if (!IsTemporaryDirectory(appContextDirectory)) {
+                return PathUtils.AddSlashSuffix(appContextDirectory);
+            }
+            try {
+                string exePath = System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName;
+                string directory = string.IsNullOrEmpty(exePath) ? null : Path.GetDirectoryName(exePath);
+                if (!string.IsNullOrEmpty(directory)) {
+                    return PathUtils.AddSlashSuffix(directory);
+                }
+            } catch {
+                // 某些受限环境无法读取主模块路径，回退到 AppContext。
+            }
+            return PathUtils.AddSlashSuffix(appContextDirectory);
+        }
+    }
+
+    private static bool IsTemporaryDirectory(string directory) {
+        if (string.IsNullOrEmpty(directory)) return false;
+        string temporary = Path.GetTempPath();
+        if (string.IsNullOrEmpty(temporary)) return false;
+        return directory.StartsWith(temporary, StringComparison.OrdinalIgnoreCase);
+    }
     /// <summary>
     /// 可执行文件所在的文件夹中，名为 <see cref="Main.AppName"/> 的子文件夹。
     /// </summary>
