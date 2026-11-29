@@ -189,8 +189,26 @@ namespace PCL
         {
             ValidateReleaseMetadata(Info, Channel);
             string Product = Info["product"]?.ToString();
-            if (!string.Equals(Product, ModBase.UpdateProductId, StringComparison.OrdinalIgnoreCase))
+            if (!string.IsNullOrEmpty(Product))
+            {
+                if (!string.Equals(Product, ModBase.UpdateProductId, StringComparison.OrdinalIgnoreCase))
+                    throw new Exception("更新清单的产品标识不属于 PCL_Plus，已拒绝加载。");
+            }
+            else if (Cnb)
+            {
                 throw new Exception("更新清单的产品标识不属于 PCL_Plus，已拒绝加载。");
+            }
+            else
+            {
+                // GitHub Release API 不携带自定义 product 字段。
+                // 仅当附件中存在本版本命名的 PCL_Plus 可执行文件时，才将其视为 PCL_Plus 的发布；
+                // 旧版 PCL_Plus 发布使用下划线命名且没有 SHA256SUMS.txt，会在后续校验里被拒绝。
+                JArray Assets = Info["assets"] as JArray;
+                bool OwnBuild = Assets is not null && Assets.OfType<JObject>().Any(Asset =>
+                    Asset["name"]?.ToString()?.StartsWith("PCL_Plus ", StringComparison.OrdinalIgnoreCase) == true);
+                if (!OwnBuild)
+                    throw new Exception("更新清单的产品标识不属于 PCL_Plus，已拒绝加载。");
+            }
             JObject Executable = ReleaseExecutable(Info), Manifest = HashAsset(Info);
             if (Executable["size"]?.Type != JTokenType.Integer || (long)Executable["size"] <= 0 || (long)Executable["size"] > 1024L * 1024 * 1024) throw new Exception("更新附件大小无效。");
             foreach (JObject Asset in new[] { Executable, Manifest })
