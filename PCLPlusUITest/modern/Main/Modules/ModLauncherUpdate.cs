@@ -132,6 +132,10 @@ namespace PCL
             if (Choice == 1 && string.Equals(IgnoredTag, Tag, StringComparison.Ordinal)) return "";
             return IgnoredTag;
         }
+        private static bool IsPlusExecutableName(string Name)
+            => Name is not null &&
+               (Name.StartsWith("PCL_Plus.", StringComparison.OrdinalIgnoreCase) ||
+                Name.StartsWith("PCL_Plus ", StringComparison.OrdinalIgnoreCase));
         internal static JObject ReleaseExecutable(JObject Info)
         {
             JArray Assets = Info["assets"] as JArray;
@@ -142,7 +146,7 @@ namespace PCL
                     string Name = Asset["name"]?.ToString();
                     return Name is not null && Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
                 }).ToList();
-            var Candidates = Executables.Where(Asset => Asset["name"].ToString().StartsWith("PCL_Plus ", StringComparison.OrdinalIgnoreCase)).ToList();
+            var Candidates = Executables.Where(Asset => IsPlusExecutableName(Asset["name"].ToString())).ToList();
             if (Candidates.Count == 0)
                 Candidates = Executables.Where(Asset => Asset["name"].ToString().StartsWith("PCLPlus-", StringComparison.OrdinalIgnoreCase)).ToList();
             if (Candidates.Count == 0)
@@ -205,7 +209,7 @@ namespace PCL
                 // 旧版 PCL_Plus 发布使用下划线命名且没有 SHA256SUMS.txt，会在后续校验里被拒绝。
                 JArray Assets = Info["assets"] as JArray;
                 bool OwnBuild = Assets is not null && Assets.OfType<JObject>().Any(Asset =>
-                    Asset["name"]?.ToString()?.StartsWith("PCL_Plus ", StringComparison.OrdinalIgnoreCase) == true);
+                    IsPlusExecutableName(Asset["name"]?.ToString()));
                 if (!OwnBuild)
                     throw new Exception("更新清单的产品标识不属于 PCL_Plus，已拒绝加载。");
             }
@@ -217,7 +221,7 @@ namespace PCL
                 if (Path.GetFileName(Name) != Name || Url.Host != (Cnb ? "cnb.cool" : "github.com")) throw new Exception("更新附件与所选更新源不一致。");
                 string Prefix = Cnb ? "/" + ModBase.LauncherCnbRepository + "/-/releases/download/" : "/" + Repository + "/releases/download/";
                 string Expected = Prefix + Uri.EscapeDataString(Info["tag_name"].ToString()) + "/" + Uri.EscapeDataString(Name);
-                if (!string.Equals(Url.AbsolutePath, Expected, StringComparison.Ordinal)) throw new Exception("更新附件不属于所选发布版本。");
+                if (!string.Equals(Url.AbsolutePath, Expected, StringComparison.OrdinalIgnoreCase)) throw new Exception("更新附件不属于所选发布版本。");
             }
         }
         internal static JObject FindLatestRelease(string Current, UpdateTransport Transport = null)
