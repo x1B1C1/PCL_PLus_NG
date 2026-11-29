@@ -297,4 +297,10 @@
   </ItemGroup>
   <WriteCodeFragment Language="C#" AssemblyAttributes="@(_DevelopmentMetadata)" OutputFile="$(IntermediateOutputPath)DevelopmentBuildTime.g.cs" />
 </Target>
+<!-- PCL_Plus 发布产物命名：内部程序集仍为 LivingPCL，额外产出一份品牌化 EXE。 -->
+<Target Name="CopyBrandedArtifact" AfterTargets="Build">
+  <Delete Files="$(TargetDir)PCL_Plus 7.0Beta1.exe" />
+  <Copy SourceFiles="$(TargetDir)LivingPCL.exe" DestinationFiles="$(TargetDir)PCL_Plus 7.0Beta1.exe" SkipUnchangedFiles="false" />
+  <Message Importance="high" Text="品牌产物已生成：$(TargetDir)PCL_Plus 7.0Beta1.exe（源 $(TargetDir)LivingPCL.exe）" />
+</Target>
 </Project>

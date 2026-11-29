@@ -31,11 +31,11 @@ namespace PCL
         public const string ReleaseBaselineVersion = "7.0.0-beta.1";
         public const bool ReleaseBaselineIsPrerelease = true;
         public const string VersionBaseName = "7.0.0-beta.1";
-        public const string VersionInternal = "测试版 v7 beta1";
+        public const string VersionInternal = "Beta1";
         public const string LauncherDisplayName = PCLCS.Startup.LauncherWindowActivation.ModernCaption;
-        public const string LauncherTitle = LauncherDisplayName + " 测试版 v7 beta1";
+        public const string LauncherTitle = LauncherDisplayName + " 7.0Beta1";
         public const string UpdateProductId = "pclplus-launcher";
-        public const string LauncherExecutableName = "PCLPlus-" + VersionBaseName + ".exe";
+        public const string LauncherExecutableName = "PCL_Plus 7.0Beta1.exe";
         public const string LauncherRepository = "x1B1C1/PCL_Plus";
         public const string LauncherRepositoryUrl = "https://github.com/" + LauncherRepository;
         public const string LauncherIssuesUrl = LauncherRepositoryUrl + "/issues";

@@ -142,7 +142,9 @@ namespace PCL
                     string Name = Asset["name"]?.ToString();
                     return Name is not null && Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
                 }).ToList();
-            var Candidates = Executables.Where(Asset => Asset["name"].ToString().StartsWith("PCLPlus-", StringComparison.OrdinalIgnoreCase)).ToList();
+            var Candidates = Executables.Where(Asset => Asset["name"].ToString().StartsWith("PCL_Plus ", StringComparison.OrdinalIgnoreCase)).ToList();
+            if (Candidates.Count == 0)
+                Candidates = Executables.Where(Asset => Asset["name"].ToString().StartsWith("PCLPlus-", StringComparison.OrdinalIgnoreCase)).ToList();
             if (Candidates.Count == 0)
                 Candidates = Executables.Where(Asset => Asset["name"].ToString().StartsWith("PCL-Living-Fork-", StringComparison.OrdinalIgnoreCase)).ToList();
             if (Candidates.Count == 0)
