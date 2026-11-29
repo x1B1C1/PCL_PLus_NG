@@ -142,6 +142,7 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
         private readonly StackPanel _history = new();
         private readonly TextBox _searchInput;
         private readonly CheckBox _automatic;
+        private readonly ComboBox _branch;
         // ---- 本地版本与回滚（PCL-Plus 内核） ----
         private readonly StackPanel _localRows = new();
         private readonly TextBlock _localEmpty;
@@ -207,6 +208,13 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
             AutomationProperties.SetName(_automatic, "自动检查更新");
             _automatic.Checked += ChangeAutomaticCheck;
             _automatic.Unchecked += ChangeAutomaticCheck;
+            _branch = new ComboBox {
+                Style = owner.StyleOf("GlassPresentationComboBox"), Width = 180,
+                VerticalAlignment = VerticalAlignment.Center,
+                ItemsSource = new[] { "稳定分支", "Beta 分支" }
+            };
+            AutomationProperties.SetName(_branch, "目标分支");
+            _branch.SelectionChanged += ChangeBranch;
 
             // ---------- Hero ----------
             // Soft glow: the accent colour fading out from the centre, breathing while the check runs.
@@ -247,7 +255,7 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
                 title.RenderTransform = new TransformGroup { Children = { _titleScale[index], _titleShift[index] } }; title.Opacity = index == 0 ? 1 : 0;
                 _titles[index] = title; _headline.Children.Add(title);
             }
-            _product = owner.PlainText("PCL Living Fork"); _product.FontSize = 30; _product.FontWeight = FontWeights.Bold; _product.HorizontalAlignment = HorizontalAlignment.Center;
+            _product = owner.PlainText("PCL Plus"); _product.FontSize = 30; _product.FontWeight = FontWeights.Bold; _product.HorizontalAlignment = HorizontalAlignment.Center;
             _product.Margin = new Thickness(0, 18, 0, 0); _product.SetResourceReference(TextBlock.FontFamilyProperty, "GlassPresentationDisplayFont");
             _subtitle = owner.PlainText(""); _subtitle.FontSize = 20; _subtitle.FontWeight = FontWeights.SemiBold; _subtitle.HorizontalAlignment = HorizontalAlignment.Center; _subtitle.Margin = new Thickness(0, 2, 0, 0);
             _subtitle.SetResourceReference(TextBlock.FontFamilyProperty, "GlassPresentationDisplayFont");
@@ -590,10 +598,13 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
             try
             {
                 _automatic.IsChecked = ModLauncherUpdate.AutomaticCheckEnabled;
+                _branch.SelectedIndex = ModLauncherUpdate.PreferredUpdateChannel() == ModLauncherUpdate.UpdateChannel.Stable ? 0 : 1;
             }
             finally { _syncingSettings = false; }
             if (_settings.Children.Count > 0) return;
             _settings.Children.Add(SettingRow("自动检查更新", "启动或打开此页时检查可用版本", _automatic));
+            _settings.Children.Add(Divider());
+            _settings.Children.Add(SettingRow("目标分支", "更新只拉取该分支的构建产物；切换后立即按新分支过滤版本列表", _branch));
             _settings.Children.Add(Divider());
             var version = _owner.PlainText(ModBase.VersionBaseName);
             version.FontSize = 14;
@@ -613,6 +624,16 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
         {
             if (!_syncingSettings && _owner.Live(_automatic))
                 Settings.Set("ToolLauncherUpdateAutoCheck", _automatic.IsChecked == true);
+        }
+
+        private void ChangeBranch(object sender, SelectionChangedEventArgs args)
+        {
+            if (_syncingSettings || !_owner.Live(_branch) || _branch.SelectedIndex < 0) return;
+            int index = _branch.SelectedIndex == 0 ? 0 : 1;
+            ModLauncherUpdate.ChangeUpdateChannel(index, () => true);
+            PlusKernel.Current.SyncChannel(index == 0 ? PCLPlus.Core.Update.LauncherChannel.Stable : PCLPlus.Core.Update.LauncherChannel.Beta);
+            _catalog.ApplyChannel();
+            _owner.Refresh();
         }
 
         private void FillHistory()

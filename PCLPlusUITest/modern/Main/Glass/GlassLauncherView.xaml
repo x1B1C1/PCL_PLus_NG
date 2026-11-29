@@ -435,7 +435,7 @@
                                     <Image.RenderTransform><ScaleTransform x:Name="SplashLogoScale" ScaleX="0.6" ScaleY="0.6" /></Image.RenderTransform>
                                 </Image>
                                 <StackPanel x:Name="SplashStatusContent">
-                                    <TextBlock x:Name="SplashTitle" Text="PCL Living Fork" FontFamily="{StaticResource GlassDisplayFont}" FontSize="26" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,22,0,0" Opacity="0" Foreground="{DynamicResource GlassTextBrush}">
+                                    <TextBlock x:Name="SplashTitle" Text="PCL Plus" FontFamily="{StaticResource GlassDisplayFont}" FontSize="26" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,22,0,0" Opacity="0" Foreground="{DynamicResource GlassTextBrush}">
                                         <TextBlock.RenderTransform><TranslateTransform x:Name="SplashTitleShift" Y="14" /></TextBlock.RenderTransform>
                                     </TextBlock>
                                     <glass:BlockCurveLoader x:Name="SplashLoader" Width="40" Height="40" Margin="0,30,0,0" Opacity="0" IsActive="False" Foreground="{DynamicResource GlassTextBrush}" />

@@ -18,6 +18,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using PCLPlus.Core.Hosting;
 using PCLPlus.Core.Multiplayer;
+using PCLPlus.Core.Settings;
 using PCLLF.Wpf.Glass;
 using PCLLF.Wpf.Motion;
 using Path = System.Windows.Shapes.Path;
@@ -101,7 +102,6 @@ internal sealed partial class GlassTerracottaPage : ContentControl, IDisposable
     }
 
     private bool Live(FrameworkElement _) => _active && !_disposed;
-    private static bool Ipv6Running => PlusKernel.Current.Initialized && PlusKernel.Current.Ipv6.State == MultiplayerState.Running;
     private Style StyleOf(string key) => _resources.Style(key);
     private void TextStyle(TextBlock text) => text.Style = StyleOf("GlassPresentationTextStyle");
     private TextBlock PlainText(string text) => _resources.Text(text);
@@ -119,21 +119,52 @@ internal sealed partial class GlassTerracottaPage : ContentControl, IDisposable
 
     internal IReadOnlyList<GlassSidebarItem> SidebarItems()
     {
-        bool enabled = Controller.CanChooseFlow && !Ipv6Running, lobby = Controller.Section == TerracottaLobbyController.LobbySection.Lobby;
+        bool lobby = Controller.Section == TerracottaLobbyController.LobbySection.Lobby;
         return [
             new() {
                 Label = "创建房间", IconData = "F0 M3,3 H21 V21 H3 Z M5,5 V19 H19 V5 Z M11,7 H13 V11 H17 V13 H13 V17 H11 V13 H7 V11 H11 Z",
-                IsEnabled = enabled, IsSelected = lobby && enabled && Controller.Flow == TerracottaLobbyController.LobbyFlow.Create, Invoked = () => Controller.ChooseFlow(TerracottaLobbyController.LobbyFlow.Create)
+                IsEnabled = !_disposed, IsProminent = true, IsSelected = lobby && Controller.Flow == TerracottaLobbyController.LobbyFlow.Create,
+                Invoked = () => ChooseLinkMode(create: true)
             },
             new() {
                 Label = "加入房间", IconData = "M11,3 H21 V21 H11 V19 H19 V5 H11 Z M2,11 H12 L8.5,7.5 L10,6 L16,12 L10,18 L8.5,16.5 L12,13 H2 Z",
-                IsEnabled = enabled, IsSelected = lobby && enabled && Controller.Flow == TerracottaLobbyController.LobbyFlow.Join, Invoked = () => Controller.ChooseFlow(TerracottaLobbyController.LobbyFlow.Join)
+                IsEnabled = !_disposed, IsProminent = true, IsSelected = lobby && Controller.Flow == TerracottaLobbyController.LobbyFlow.Join,
+                Invoked = () => ChooseLinkMode(create: false)
             },
             new() {
                 Label = "组件更新", IconData = "M11,3 H13 V13.2 L16.6,9.6 L18,11 L12,17 L6,11 L7.4,9.6 L11,13.2 Z M4,19 H20 V21 H4 Z",
                 IsEnabled = !_disposed, IsSelected = !lobby, Invoked = () => Controller.ShowSection(TerracottaLobbyController.LobbySection.Updates)
             }
         ];
+    }
+
+    private void ChooseLinkMode(bool create)
+    {
+        if (_disposed) return;
+        int choice = ModMain.MyMsgBox(
+            create ? "请选择用哪种方式创建房间：陶瓦联机由中转服务器转发，IPv6 直连依赖公网 IPv6 地址。" :
+                     "请选择用哪种方式加入好友的世界：陶瓦联机使用房间码，IPv6 直连将使用公网地址。",
+            "选择联机方式", "陶瓦联机", "IPv6 直连");
+        if (choice == 1)
+        {
+            if (!PlusKernel.Current.Initialized)
+            {
+                ModMain.Hint("PCL‑Plus 业务内核尚未就绪。");
+                return;
+            }
+            if (!Controller.CanChooseFlow)
+            {
+                ModMain.Hint("请先退出当前房间，再选择联机方式。");
+                return;
+            }
+            Controller.ChooseFlow(create ? TerracottaLobbyController.LobbyFlow.Create : TerracottaLobbyController.LobbyFlow.Join);
+            Refresh();
+        }
+        else if (choice == 2)
+        {
+            if (create) _ = _view.StartIpv6FromChoiceAsync();
+            else ModMain.Hint("IPv6 直连加入需要完整的联机协议，将在后续版本接入；当前请使用陶瓦联机加入。");
+        }
     }
 
     private sealed class TerracottaLobbyView : IDisposable
@@ -198,6 +229,10 @@ internal sealed partial class GlassTerracottaPage : ContentControl, IDisposable
         private readonly Button _ipv6Toggle, _ipv6Refresh;
         private string _ipv6Signature = "";
         private bool _ipv6Probed;
+
+        // ---- 联机与网络（从 Plus 设置页迁移） ----
+        private TextBlock _networkState = null!;
+        private TextBox _port = null!;
 
         // ---- Motion ----
         private readonly SpringMotion _arcPresence, _badgeMotion, _titleMotion, _markMotion, _flowMotion;
@@ -294,7 +329,7 @@ internal sealed partial class GlassTerracottaPage : ContentControl, IDisposable
             {
                 if (args.Key != Key.Enter || !_join.IsEnabled) return;
                 args.Handled = true;
-                _ = _page.JoinAsync();
+                _ = JoinRoomAsync();
             };
             var field = new Grid { Children = { _codeBox, placeholder } };
             _codeRow.Children.Add(field);
@@ -304,8 +339,8 @@ internal sealed partial class GlassTerracottaPage : ContentControl, IDisposable
 
             // ---------- Actions ----------
             _enable = Primary("下载并启用", () => _ = _page.EnableAsync());
-            _create = Primary("创建房间", () => _ = _page.CreateAsync());
-            _join = Primary("加入房间", () => _ = _page.JoinAsync());
+            _create = Primary("创建房间", () => _ = CreateRoomAsync());
+            _join = Primary("加入房间", () => _ = JoinRoomAsync());
             _back = Primary("返回大厅", () => _ = _page.LeaveAsync());
             _launchGuest = Primary("启动游戏", _page.LaunchGame);
             _cancel = Secondary("取消连接", () => _ = _page.LeaveAsync());
@@ -383,6 +418,9 @@ internal sealed partial class GlassTerracottaPage : ContentControl, IDisposable
             _ipv6Plate = HeroPlate(ipv6);
             _stack.Children.Add(_ipv6Plate);
 
+            // ---------- 联机与网络（自 Plus 设置页迁移） ----------
+            BuildNetworkSettings();
+
             // ---------- Footer ----------
             var attribution = owner.PlainText(TerracottaLobbyController.Attribution); attribution.FontSize = 12; attribution.HorizontalAlignment = HorizontalAlignment.Center;
             attribution.SetResourceReference(TextBlock.ForegroundProperty, "GlassPresentationSecondary");
@@ -424,6 +462,48 @@ internal sealed partial class GlassTerracottaPage : ContentControl, IDisposable
             if (!_disposed) _owner.QueueRefresh();
         }
 
+        /// <summary>把“联机与网络”从 Plus 设置页迁到联机主页，复用原生设置行与卡片。</summary>
+        private void BuildNetworkSettings()
+        {
+            GlassSettingRowStack network = GlassSettingRows.Group(_stack, "联机与网络");
+            _networkState = _owner.PlainText("");
+            _networkState.FontSize = 13;
+            _networkState.TextWrapping = TextWrapping.Wrap;
+            _networkState.MaxWidth = 300;
+            _networkState.VerticalAlignment = VerticalAlignment.Center;
+            _networkState.SetResourceReference(TextBlock.ForegroundProperty, "GlassPresentationSecondary");
+            Button probe = Action("重新检测", () =>
+            {
+                if (PlusKernel.Current.Initialized) PlusKernel.Current.Ipv6.RefreshAvailability();
+                _owner.Refresh();
+            });
+            probe.VerticalAlignment = VerticalAlignment.Center;
+            probe.Margin = new Thickness(8, 0, 0, 0);
+            GlassSettingRows.Row(network, "公网 IPv6", "IPv6 直连联机依赖公网 IPv6；没有公网地址时该方案不可用。",
+                new StackPanel { Orientation = Orientation.Horizontal, Children = { _networkState, probe } });
+
+            _port = new TextBox { Style = _owner.StyleOf("GlassPresentationTextBox"), Width = 86, VerticalAlignment = VerticalAlignment.Center };
+            AutomationProperties.SetName(_port, "IPv6 直连端口");
+            Button save = Action("应用", SavePort);
+            save.VerticalAlignment = VerticalAlignment.Center;
+            save.Margin = new Thickness(8, 0, 0, 0);
+            GlassSettingRows.Row(network, "IPv6 直连端口", "主机监听端口；对方连接时需要填写同一个端口。",
+                new StackPanel { Orientation = Orientation.Horizontal, Children = { _port, save } });
+        }
+
+        private void SavePort()
+        {
+            if (!int.TryParse(_port.Text.Trim(), out int value) || value is < 1024 or > 65535)
+            {
+                ModMain.Hint("端口需为 1024 到 65535 之间的整数。", ModMain.HintType.Red);
+                _owner.Refresh();
+                return;
+            }
+            PlusKernel.Current.Settings.SetInt(PlusSettingKeys.Ipv6Port, value);
+            ModMain.Hint($"IPv6 直连端口已设为 {value}。", ModMain.HintType.Green);
+            _owner.Refresh();
+        }
+
         private void OnIpv6Changed()
         {
             if (!_disposed) _owner.QueueRefresh();
@@ -440,8 +520,15 @@ internal sealed partial class GlassTerracottaPage : ContentControl, IDisposable
                 kernel.Ipv6.RefreshAvailability();
             }
             bool running = ready && kernel.Ipv6.State == MultiplayerState.Running;
-            string signature = ready ? $"{kernel.Ipv6.State}|{kernel.Ipv6.PeerCount}|{kernel.Ipv6.Availability.Available}|{kernel.Ipv6.Availability.Detail}" : "off";
             bool terracottaBusy = stage != TerracottaLobbyController.LobbyStage.Lobby;
+            if (!terracottaBusy && ready && kernel.Gate.Owner == "陶瓦联机") kernel.ReleaseTerracotta();
+            if (_networkState is not null)
+            {
+                _networkState.Text = ready ? kernel.Ipv6.Availability.Detail : "尚未检测网络。";
+                if (!_port.IsKeyboardFocusWithin)
+                    _port.Text = ready ? kernel.Settings.GetInt(PlusSettingKeys.Ipv6Port, 25566).ToString() : "25566";
+            }
+            string signature = ready ? $"{kernel.Ipv6.State}|{kernel.Ipv6.PeerCount}|{kernel.Ipv6.Availability.Available}|{kernel.Ipv6.Availability.Detail}" : "off";
             if (_ipv6Signature != signature)
             {
                 _ipv6Signature = signature;
@@ -488,6 +575,62 @@ internal sealed partial class GlassTerracottaPage : ContentControl, IDisposable
             {
                 ModMain.Hint(ex.Message);
             }
+            _owner.Refresh();
+        }
+
+        internal async Task StartIpv6FromChoiceAsync()
+        {
+            PlusKernel kernel = PlusKernel.Current;
+            if (!kernel.Initialized)
+            {
+                ModMain.Hint("PCL‑Plus 业务内核尚未就绪。");
+                return;
+            }
+            if (kernel.Ipv6.State == MultiplayerState.Running)
+            {
+                ModMain.Hint("IPv6 直连已在运行：" + kernel.Ipv6.Endpoint);
+                return;
+            }
+            try
+            {
+                string endpoint = await kernel.StartIpv6Async();
+                ModMain.Hint("IPv6 直连已启动，把地址发给好友即可：" + endpoint);
+            }
+            catch (Exception ex)
+            {
+                ModMain.Hint(ex.Message);
+            }
+            _owner.Refresh();
+        }
+
+        private bool EnterTerracotta()
+        {
+            if (!PlusKernel.Current.Initialized)
+            {
+                ModMain.Hint("PCL‑Plus 业务内核尚未就绪。");
+                return false;
+            }
+            if (!PlusKernel.Current.TryAcquireTerracotta(out string message))
+            {
+                ModMain.Hint(message);
+                return false;
+            }
+            return true;
+        }
+
+        private async Task CreateRoomAsync()
+        {
+            if (!EnterTerracotta()) return;
+            try { await _page.CreateAsync(); }
+            catch (Exception ex) { ModMain.Hint("创建房间失败：" + ex.Message); }
+            _owner.Refresh();
+        }
+
+        private async Task JoinRoomAsync()
+        {
+            if (!EnterTerracotta()) return;
+            try { await _page.JoinAsync(); }
+            catch (Exception ex) { ModMain.Hint("加入房间失败：" + ex.Message); }
             _owner.Refresh();
         }
 

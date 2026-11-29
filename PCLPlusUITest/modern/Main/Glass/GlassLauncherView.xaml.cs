@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright (c) 2026 PCL Living Fork contributors.
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. If a copy of the MPL was not distributed with this
@@ -771,18 +771,20 @@ public partial class GlassLauncherView : UserControl, IDisposable
 
     private FrameworkElement SidebarRow(GlassSidebarItem item)
     {
+        bool prominent = item.IsProminent;
         var button = new Button
         {
             Style = (Style)Resources["GlassButton"],
-            Height = 33,
-            MinHeight = 33,
+            Height = prominent ? 38 : 33,
+            MinHeight = prominent ? 38 : 33,
             Padding = new Thickness(11, 4, 11, 4),
             BorderThickness = new Thickness(0),
-            Background = Brushes.Transparent,
+            Background = prominent ? Brushes.White : Brushes.Transparent,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             IsEnabled = item.IsEnabled,
             ToolTip = string.IsNullOrWhiteSpace(item.ToolTip) || item.ToolTip == item.Label ? null : item.ToolTip,
         };
+        if (prominent) button.Foreground = Brushes.Black;
         AutomationProperties.SetName(button, item.Label ?? string.Empty);
         AutomationProperties.SetHelpText(button, item.ToolTip ?? string.Empty);
         var contents = new StackPanel { Orientation = Orientation.Horizontal };
@@ -792,11 +794,13 @@ public partial class GlassLauncherView : UserControl, IDisposable
         }
         else if (SidebarGlyph(item.IconData, 16) is Path path)
         {
+            if (prominent) path.Fill = Brushes.Black;
             path.Margin = new Thickness(0, 0, 10, 0);
             contents.Children.Add(path);
         }
         var label = new TextBlock { Text = item.Label ?? string.Empty, FontSize = item.IsCommand ? 13.5 : 14.5, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Style = (Style)Resources["GlassText"] };
-        if (item.IsCommand) label.SetResourceReference(TextBlock.ForegroundProperty, "GlassSecondaryTextBrush");
+        if (prominent) label.Foreground = Brushes.Black;
+        else if (item.IsCommand) label.SetResourceReference(TextBlock.ForegroundProperty, "GlassSecondaryTextBrush");
         else if (item.IsSelected) label.SetResourceReference(TextBlock.ForegroundProperty, "GlassAccentBrush");
         contents.Children.Add(label);
         button.Content = contents;

@@ -54,6 +54,8 @@ public sealed class GlassSidebarItem
     public bool IsHeader { get; init; }
     /// <summary>A one-shot command row (for example 添加已有文件夹) that never shows a selected state.</summary>
     public bool IsCommand { get; init; }
+    /// <summary>A primary command rendered as a white pill button (for example 创建房间/加入房间).</summary>
+    public bool IsProminent { get; init; }
     /// <summary>Row accessories from the original page (refresh, configure) shown while the row is hovered or focused.</summary>
     public IReadOnlyList<GlassSidebarAction> Actions { get; init; } = Array.Empty<GlassSidebarAction>();
     /// <summary>Opens the original row's context menu at the projected row, when it has one.</summary>

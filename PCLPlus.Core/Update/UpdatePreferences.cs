@@ -27,7 +27,7 @@ public sealed class UpdatePreferences
     /// <summary>安装完成后自动重启启动器。</summary>
     public bool RestartAfterInstall { get; set; } = true;
 
-    /// <summary>当前发布通道，由 HWID 校验结果决定可选范围。</summary>
+    /// <summary>当前发布分支，稳定分支与 Beta 分支始终可选。</summary>
     public LauncherChannel Channel { get; set; } = LauncherChannel.Beta;
 
     public static UpdatePreferences Load(string path)

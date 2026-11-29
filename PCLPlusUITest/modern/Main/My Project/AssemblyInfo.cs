@@ -10,12 +10,12 @@ using System.Windows;
 
 // 查看程序集特性的值
 
-[assembly: AssemblyTitle("PCL Living Fork")]
-[assembly: AssemblyDescription("基于 PCL 原项目的第三方修改版本")]
+[assembly: AssemblyTitle("PCL Plus")]
+[assembly: AssemblyDescription("PCL‑Plus 业务内核与 Living Fork 界面整合版")]
 [assembly: AssemblyCompany("")]
-[assembly: AssemblyProduct("PCL Living Fork")]
+[assembly: AssemblyProduct("PCL Plus")]
 [assembly: AssemblyCopyright("Copyright © 成都瓜皮龙科技有限公司")]
-[assembly: AssemblyConfiguration("PCL-Living-Fork")]
+[assembly: AssemblyConfiguration("PCLPlus-LFUI")]
 // Same platform contract emitted by the SDK for net10.0-windows; legacy assembly identity stays explicit.
 [assembly: System.Runtime.Versioning.SupportedOSPlatform("Windows7.0")]
 [assembly: ComVisible(false)]

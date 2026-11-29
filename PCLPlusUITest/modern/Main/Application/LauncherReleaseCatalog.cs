@@ -74,7 +74,7 @@ internal sealed class LauncherReleaseCatalog {
         var channel = ModLauncherUpdate.PreferredUpdateChannel();
         bool development = version == "dev_edition";
         var unfiltered = new List<LauncherReleaseEntry> {
-            new(version, "PCL Living Fork", development ? "当前构建 · 本机开发版" : "当前已安装版本",
+            new(version, "PCL Plus", development ? "当前构建 · 本机开发版" : "当前已安装版本",
                 null, !development && version.Contains('-'), development, false, null)
         };
         LatestUpdateRelease = null;
@@ -88,8 +88,8 @@ internal sealed class LauncherReleaseCatalog {
             bool update = installable && ModLauncherUpdate.NewerReleaseForChannel(tag, version, channel);
             if (update) LatestUpdateRelease ??= release;
             string info = !installable ? "仅可查看更新说明 · 无自动更新附件" : update ? "可更新 · 点击下载并更新" :
-                outsideChannel ? "当前更新通道未启用 · 可查看更新说明" : comparison < 0 ? "历史版本 · 可查看更新说明" : "已发布 · 可查看更新说明";
-            string reason = outsideChannel ? "当前仅接收正式版更新。可在“Plus 设置 → 发布通道”中切换。" :
+                outsideChannel ? "不在当前目标分支内 · 可查看更新说明" : comparison < 0 ? "历史版本 · 可查看更新说明" : "已发布 · 可查看更新说明";
+            string reason = outsideChannel ? "当前只接收稳定分支构建。可在更新页顶部切换目标分支。" :
                 !installable ? "此发布没有可用于自动更新的完整附件。" : "当前没有比此构建更新的版本。";
             unfiltered.Add(new(tag, release["name"]?.ToString() ?? string.Empty, info, release, preview, false, update, reason));
         }

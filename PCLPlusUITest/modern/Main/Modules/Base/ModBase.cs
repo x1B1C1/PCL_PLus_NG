@@ -36,12 +36,12 @@ namespace PCL
         public const string VersionBaseName = "dev_edition";
 #endif
         public const string LauncherDisplayName = PCLCS.Startup.LauncherWindowActivation.ModernCaption;
-        public const string LauncherExecutableName = "PCL-Living-Fork-" + VersionBaseName + ".exe";
-        public const string LauncherRepository = "DDZmumo/PCL-Living-Fork";
+        public const string LauncherExecutableName = "PCLPlus-" + VersionBaseName + ".exe";
+        public const string LauncherRepository = "x1B1C1/PCLPlus-LFUI";
         public const string LauncherRepositoryUrl = "https://github.com/" + LauncherRepository;
         public const string LauncherIssuesUrl = LauncherRepositoryUrl + "/issues";
         public const string LauncherReleasesUrl = LauncherRepositoryUrl + "/releases";
-        public const string LauncherCnbRepository = "ddzmumo/PCL-Living-Fork";
+        public const string LauncherCnbRepository = "x1B1C1/PCLPlus-LFUI";
         public const string LauncherCnbUrl = "https://cnb.cool/" + LauncherCnbRepository;
         public const string CommitHash = ""; // Commit Hash，由 GitHub Workflow 自动替换
 #if RELEASE

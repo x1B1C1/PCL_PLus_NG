@@ -25,7 +25,7 @@ internal sealed class GlassAboutPage : ContentControl
         Resources.MergedDictionaries.Add(GlassPageResources.GetSharedResources());
         _resources = new GlassPageResources(this);
         var stack = new StackPanel { Margin = new Thickness(0, 10, 0, 10) };
-        stack.Children.Add(Section("关于 PCL Living Fork", () => Credits(AboutContent.Authors), expanded: true, collapsible: false));
+        stack.Children.Add(Section("关于 PCL Plus", () => Credits(AboutContent.Authors), expanded: true, collapsible: false));
         stack.Children.Add(Section("本项目", () => TextSection(AboutContent.ProjectText, AboutContent.ProjectLinks), expanded: true, collapsible: false));
         stack.Children.Add(Section("原项目鸣谢", () => Credits(AboutContent.Credits)));
         stack.Children.Add(Section("法律信息", () => TextSection(AboutContent.LegalText, AboutContent.LegalLinks)));

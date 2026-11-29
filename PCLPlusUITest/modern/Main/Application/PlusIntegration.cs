@@ -18,11 +18,11 @@ internal static class PlusIntegration
         if (_initialized) return;
         _initialized = true;
         try {
-            PlusKernel.Current.Initialize(null, ModBase.VersionBaseName, null, new LauncherVersionInstaller());
             PlusLog.Emitted += Forward;
-            // 内核通道是唯一来源：Beta/BF 必须真正接收预发布版，稳定版则关闭预发布，避免下拉框变成摆设。
-            if (PlusKernel.Current.Channel != LauncherChannel.Stable)
-                ModLauncherUpdate.ChangeUpdateChannel(1, () => true);
+            PlusKernel.Current.Initialize(null, ModBase.VersionBaseName, null, new LauncherVersionInstaller());
+            // 内核分支与原生更新通道保持一致：Beta 分支接收预发布构建，稳定分支只接收正式版。
+            ModLauncherUpdate.ChangeUpdateChannel(
+                PlusKernel.Current.Channel == LauncherChannel.Beta ? 1 : 0, () => true);
             Logger.Info("PCL‑Plus 业务内核已接入 Living Fork 宿主。", LogBehavior.None);
         }
         catch (Exception error) {
