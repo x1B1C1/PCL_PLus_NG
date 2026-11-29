@@ -28,12 +28,12 @@ namespace PCL
         #region 声明
 
         // 下列版本信息由更新器自动修改
-        public const string ReleaseBaselineVersion = "1.6.0";
+        public const string ReleaseBaselineVersion = "1.0.0-beta.1";
         public const bool ReleaseBaselineIsPrerelease = true;
-        public const string VersionBaseName = "1.7.0-beta.1";
-        public const string VersionInternal = "Beta-v1";
+        public const string VersionBaseName = "1.0.0-beta.1";
+        public const string VersionInternal = "v1.0 Beta 1";
         public const string LauncherDisplayName = PCLCS.Startup.LauncherWindowActivation.ModernCaption;
-        public const string LauncherTitle = LauncherDisplayName + " Beta v1";
+        public const string LauncherTitle = LauncherDisplayName + " v1.0 Beta 1";
         public const string UpdateProductId = "pclplus-launcher";
         public const string LauncherExecutableName = "PCLPlus-" + VersionBaseName + ".exe";
         public const string LauncherRepository = "x1B1C1/PCLPlus-LFUI";

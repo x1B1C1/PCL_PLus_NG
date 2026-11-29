@@ -603,7 +603,7 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
             _settings.Children.Add(Divider());
             _settings.Children.Add(SettingRow("目标分支", "更新只拉取该分支的构建产物；切换后立即按新分支过滤版本列表", _branch));
             _settings.Children.Add(Divider());
-            var version = _owner.PlainText(ModBase.VersionBaseName);
+            var version = _owner.PlainText(ModBase.VersionInternal);
             version.FontSize = 14;
             version.VerticalAlignment = VerticalAlignment.Center;
             _settings.Children.Add(SettingRow("版本信息", "当前正在运行的启动器版本", version));

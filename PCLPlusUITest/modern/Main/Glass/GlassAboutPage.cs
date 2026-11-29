@@ -97,7 +97,7 @@ internal sealed class GlassAboutPage : ContentControl
             var title = _resources.Text(credit.Name);
             title.FontSize = 15;
             title.FontWeight = FontWeights.SemiBold;
-            var details = _resources.Note(credit.Info.Replace("%VERSION%", ModBase.VersionBaseName, StringComparison.Ordinal), 12);
+            var details = _resources.Note(credit.Info.Replace("%VERSION%", ModBase.VersionInternal, StringComparison.Ordinal), 12);
             details.Margin = new Thickness(0, 2, 0, 0);
             var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { title, details } };
             Grid.SetColumn(text, 1);
