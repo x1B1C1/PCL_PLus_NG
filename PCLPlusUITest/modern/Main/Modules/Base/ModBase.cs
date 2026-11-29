@@ -29,13 +29,12 @@ namespace PCL
 
         // 下列版本信息由更新器自动修改
         public const string ReleaseBaselineVersion = "1.6.0";
-        public const bool ReleaseBaselineIsPrerelease = false;
-#if OFFICIAL_RELEASE
-        public const string VersionBaseName = ReleaseBaselineVersion;
-#else
-        public const string VersionBaseName = "dev_edition";
-#endif
+        public const bool ReleaseBaselineIsPrerelease = true;
+        public const string VersionBaseName = "1.7.0-beta.1";
+        public const string VersionInternal = "Beta-v1";
         public const string LauncherDisplayName = PCLCS.Startup.LauncherWindowActivation.ModernCaption;
+        public const string LauncherTitle = LauncherDisplayName + " Beta v1";
+        public const string UpdateProductId = "pclplus-launcher";
         public const string LauncherExecutableName = "PCLPlus-" + VersionBaseName + ".exe";
         public const string LauncherRepository = "x1B1C1/PCLPlus-LFUI";
         public const string LauncherRepositoryUrl = "https://github.com/" + LauncherRepository;
@@ -49,7 +48,7 @@ namespace PCL
 #else
         public const int VersionCode = 439; // 快照版
 #endif
-        public const string VersionDisplay = BuildTypeDisplay + " " + VersionBaseName;
+        public const string VersionDisplay = LauncherTitle;
 #if DEBUG
         public const string BuildTypeDisplay = "开发版";
         public const BuildTypes BuildType = BuildTypes.Debug;

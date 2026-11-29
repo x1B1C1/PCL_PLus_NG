@@ -151,11 +151,21 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
         private (int Revision, string Query)? _shownHistory;
         private static readonly Lazy<ImageSource> LegacyIcon = new(() =>
         {
-            using Stream stream = System.Windows.Application.GetResourceStream(new Uri(ModBase.PathImage + "Branding/LivingPCL.ico")).Stream;
-            BitmapFrame frame = new IconBitmapDecoder(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad)
-                .Frames.OrderByDescending(icon => icon.PixelWidth * icon.PixelHeight).First();
-            frame.Freeze();
-            return frame;
+            var source = new BitmapImage();
+            source.BeginInit();
+            source.UriSource = new Uri("pack://application:,,,/LivingPCL;component/Images/Branding/PlusLogo.png");
+            source.CacheOption = BitmapCacheOption.OnLoad;
+            source.DecodePixelWidth = 512;
+            source.EndInit();
+            source.Freeze();
+            // 更新页大圆徽标做灰白处理；exe 与任务栏图标保持彩色。
+            var gray = new FormatConvertedBitmap();
+            gray.BeginInit();
+            gray.Source = source;
+            gray.DestinationFormat = PixelFormats.Gray8;
+            gray.EndInit();
+            gray.Freeze();
+            return gray;
         });
 
         // ---- Motion ----
@@ -255,7 +265,7 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
                 title.RenderTransform = new TransformGroup { Children = { _titleScale[index], _titleShift[index] } }; title.Opacity = index == 0 ? 1 : 0;
                 _titles[index] = title; _headline.Children.Add(title);
             }
-            _product = owner.PlainText("PCL Plus"); _product.FontSize = 30; _product.FontWeight = FontWeights.Bold; _product.HorizontalAlignment = HorizontalAlignment.Center;
+            _product = owner.PlainText(ModBase.LauncherTitle); _product.FontSize = 30; _product.FontWeight = FontWeights.Bold; _product.HorizontalAlignment = HorizontalAlignment.Center;
             _product.Margin = new Thickness(0, 18, 0, 0); _product.SetResourceReference(TextBlock.FontFamilyProperty, "GlassPresentationDisplayFont");
             _subtitle = owner.PlainText(""); _subtitle.FontSize = 20; _subtitle.FontWeight = FontWeights.SemiBold; _subtitle.HorizontalAlignment = HorizontalAlignment.Center; _subtitle.Margin = new Thickness(0, 2, 0, 0);
             _subtitle.SetResourceReference(TextBlock.FontFamilyProperty, "GlassPresentationDisplayFont");

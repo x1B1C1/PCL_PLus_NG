@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
 <TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms><EnableWindowsTargeting>true</EnableWindowsTargeting><CETCompat>false</CETCompat>
 <OutputType>WinExe</OutputType><AssemblyName>LivingPCL</AssemblyName><RootNamespace>PCL</RootNamespace><StartupObject>PCL.LauncherEntryPoint</StartupObject>
 <EnableDefaultCompileItems>false</EnableDefaultCompileItems><EnableDefaultPageItems>false</EnableDefaultPageItems><EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition><EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
@@ -237,6 +237,7 @@
 <Resource Include="Images/Heads/DDZmumo.png" />
 <Resource Include="Images/Branding/DefaultBackground.png" />
 <Resource Include="Images/Branding/LivingPCL-256.png" />
+<Resource Include="Images/Branding/PlusLogo.png" />
 <Resource Include="Images/Branding/LivingPCL.ico" />
 <Resource Include="../ThirdParty/Markdig/LICENSE.txt"><Link>Licenses/Markdig.txt</Link></Resource>
 <Resource Include="../../licenses/THIRD-PARTY-NOTICES.txt"><Link>Licenses/ThirdParty.txt</Link></Resource>

@@ -71,7 +71,8 @@ public partial class FormMain {
         foreach (var (page, subPage) in new[] {
             (PageType.Download, PageSubType.Default), (PageType.Download, PageSubType.DownloadMod),
             (PageType.Setup, PageSubType.Default), (PageType.Setup, PageSubType.SetupPlus),
-            (PageType.Setup, PageSubType.SetupUpdate), (PageType.Link, PageSubType.Default), (PageType.Other, PageSubType.Default), (PageType.InstanceSelect, PageSubType.Default)
+            (PageType.Setup, PageSubType.SetupUpdate), (PageType.Link, PageSubType.Default), (PageType.Other, PageSubType.Default),
+            (PageType.Other, PageSubType.OtherLunar), (PageType.Other, PageSubType.OtherBedrock), (PageType.InstanceSelect, PageSubType.Default)
         }) {
             Thread.Sleep(500);
             ModBase.RunInUiWait(() => PageChange(page, subPage));

@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright (c) 2026 PCL Living Fork contributors.
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. If a copy of the MPL was not distributed with this
@@ -131,6 +131,7 @@ public partial class GlassLauncherView : UserControl, IDisposable
     public event Action<bool> DependencyCheckChanged;
     public event Action<bool> AutoFillChanged;
     public event Action<int> NavigationRequested;
+    public event Action<int> ModuleRequested;
     internal event Action<UIElement> PageContentReleased;
 
     public ContentControl PageContentHost => _currentPage.Host;
@@ -1761,6 +1762,26 @@ public partial class GlassLauncherView : UserControl, IDisposable
         return image;
     }
 
+    private static ImageSource? _brandGrayLogo;
+    private static ImageSource BrandGrayLogo => _brandGrayLogo ??= LoadBrandGrayLogo();
+    private static ImageSource LoadBrandGrayLogo()
+    {
+        // 仅渲染层转灰度，原始品牌图不落盘、不改写。
+        BitmapImage image = new();
+        image.BeginInit();
+        image.UriSource = new Uri("pack://application:,,,/LivingPCL;component/Images/Branding/PlusLogo.png", UriKind.Absolute);
+        image.CacheOption = BitmapCacheOption.OnLoad;
+        image.EndInit();
+        image.Freeze();
+        FormatConvertedBitmap gray = new();
+        gray.BeginInit();
+        gray.Source = image;
+        gray.DestinationFormat = PixelFormats.Gray8;
+        gray.EndInit();
+        gray.Freeze();
+        return gray;
+    }
+
     private void StartSplashCore()
     {
         if (!_splashRequested || _splashActive) return;
@@ -1769,7 +1790,7 @@ public partial class GlassLauncherView : UserControl, IDisposable
         _splashRequested = false; // only once it can actually start (layout may not be ready on the first call)
         _splashActive = true;
         SetSplashUnderlay(0);
-        if (AppLogoImage.Source is null) AppLogoImage.Source = BrandLogo;
+        if (AppLogoImage.Source is null) AppLogoImage.Source = BrandGrayLogo;
         // Reuse the same frozen bitmap for the splash; the brand mark is a raster image now, so a shared source is safe.
         try { SplashLogo.Source = BrandLogo; }
         catch (Exception error) when (error is System.IO.IOException or InvalidOperationException or NotSupportedException) { SplashLogo.Source = AppLogoImage.Source; }
@@ -2132,7 +2153,7 @@ public partial class GlassLauncherView : UserControl, IDisposable
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        if (AppLogoImage.Source is null) AppLogoImage.Source = BrandLogo;
+        if (AppLogoImage.Source is null) AppLogoImage.Source = BrandGrayLogo;
         SyncSurfaceRegions();
         ScheduleLayout();
     }
@@ -2448,6 +2469,20 @@ public partial class GlassLauncherView : UserControl, IDisposable
         SetAccountOpen(false);
         SetAccountWorkspaceOpen(false);
         if (sender is Button button && int.TryParse(button.Tag?.ToString(), out int page)) NavigationRequested?.Invoke(page);
+    }
+
+    private void NavLunarButton_Click(object sender, RoutedEventArgs e)
+    {
+        SetAccountOpen(false);
+        SetAccountWorkspaceOpen(false);
+        ModuleRequested?.Invoke(4);
+    }
+
+    private void NavBedrockButton_Click(object sender, RoutedEventArgs e)
+    {
+        SetAccountOpen(false);
+        SetAccountWorkspaceOpen(false);
+        ModuleRequested?.Invoke(5);
     }
 
     private void AccountButton_Click(object sender, RoutedEventArgs e)

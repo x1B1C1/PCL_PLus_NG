@@ -40,6 +40,11 @@ public sealed class PlusKernel
     public PlusLinkCoordinator PlusLink { get; private set; } = null!;
     public MultiplayerGate Gate { get; } = new();
 
+    /// <summary>最近一次运行环境探测结果；未初始化时为空。</summary>
+    public SandboxStatus? Sandbox { get; private set; }
+    public bool Sandboxed => Sandbox?.WriteRestricted == true;
+    public bool Elevated => Sandbox?.Elevated == true;
+
     public LauncherChannel Channel => UpdatePreferences.Channel;
 
     public event Action? ChannelChanged;
@@ -61,7 +66,18 @@ public sealed class PlusKernel
             if (_initialized) return;
 
             DataDirectory = string.IsNullOrWhiteSpace(dataDirectory) ? DefaultDataDirectory() : dataDirectory;
-            Directory.CreateDirectory(DataDirectory);
+            try
+            {
+                Directory.CreateDirectory(DataDirectory);
+            }
+            catch (Exception error)
+            {
+                PlusLog.Warning("内核", "创建数据目录失败：" + error.Message);
+            }
+
+            Sandbox = SandboxStatus.Detect(DataDirectory);
+            PlusLog.Info("内核", "环境检测：" + Sandbox.Detail);
+            if (Sandbox.Sandboxed) PlusLog.Warning("内核", SandboxStatus.RestrictedMessage);
 
             Settings = new PlusSettingsStore(Path.Combine(DataDirectory, "plus-settings.json"));
             PlusLog.Verbose = Settings.GetBool(PlusSettingKeys.VerboseLog);

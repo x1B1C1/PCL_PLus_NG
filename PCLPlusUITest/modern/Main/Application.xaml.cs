@@ -32,8 +32,8 @@ namespace PCL
                 if (ModLauncherUpdate.HandleUpdateCommand(e.Args))
                     return;
                 bool UtilityCommand = e.Args.Length > 0 && new[] { "--update", "--gpu", "--memory" }.Contains(e.Args[0]);
-                if (!UtilityCommand)
-                    WaitingMutex(e);
+                if (!UtilityCommand && !e.Args.Contains("--test"))
+                    WaitingMutex(e); // 冒烟测试允许多开，避免残留实例阻塞自动化
                 // 先迁移旧分支的兼容偏好，再初始化配置缓存；之后与官方 PCL 直接共用存储。
                 if (!UtilityCommand)
                     Settings.ImportLegacyPclPreferences();

@@ -18,6 +18,7 @@ using MeloongCore;
 using MeloongCore.Extensions;
 using Microsoft.VisualBasic;
 using Newtonsoft.Json.Linq;
+using PCLPlus.Core.Hosting;
 
 namespace PCL
 {
@@ -141,7 +142,9 @@ namespace PCL
                     string Name = Asset["name"]?.ToString();
                     return Name is not null && Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
                 }).ToList();
-            var Candidates = Executables.Where(Asset => Asset["name"].ToString().StartsWith("PCL-Living-Fork-", StringComparison.OrdinalIgnoreCase)).ToList();
+            var Candidates = Executables.Where(Asset => Asset["name"].ToString().StartsWith("PCLPlus-", StringComparison.OrdinalIgnoreCase)).ToList();
+            if (Candidates.Count == 0)
+                Candidates = Executables.Where(Asset => Asset["name"].ToString().StartsWith("PCL-Living-Fork-", StringComparison.OrdinalIgnoreCase)).ToList();
             if (Candidates.Count == 0)
                 Candidates = Executables.Where(Asset => Asset["name"].ToString().StartsWith("PCL Living Fork - ", StringComparison.OrdinalIgnoreCase)).ToList();
             if (Candidates.Count == 0)
@@ -183,6 +186,9 @@ namespace PCL
         private static void ValidateReleaseInfo(JObject Info, bool Cnb, UpdateChannel Channel)
         {
             ValidateReleaseMetadata(Info, Channel);
+            string Product = Info["product"]?.ToString();
+            if (!string.IsNullOrEmpty(Product) && !string.Equals(Product, ModBase.UpdateProductId, StringComparison.OrdinalIgnoreCase))
+                throw new Exception("更新清单的产品标识不属于 PCL Plus，已拒绝加载。");
             JObject Executable = ReleaseExecutable(Info), Manifest = HashAsset(Info);
             if (Executable["size"]?.Type != JTokenType.Integer || (long)Executable["size"] <= 0 || (long)Executable["size"] > 1024L * 1024 * 1024) throw new Exception("更新附件大小无效。");
             foreach (JObject Asset in new[] { Executable, Manifest })
@@ -262,10 +268,10 @@ namespace PCL
         {
             if (Transport is null) Transport = new UpdateTransport();
             JObject Best = null; Exception Failure = null;
-            string[] Endpoints = Channel == UpdateChannel.Stable
-                ? Source == UpdateSource.GitHub ? new[] { GitHubLatestUrl, CnbManifestUrl } : new[] { CnbManifestUrl, GitHubLatestUrl }
-                : PreferLfManifest
-                    ? Source == UpdateSource.GitHub ? new[] { CnbLfManifestUrl, GitHubReleaseListUrl, CnbPreviewManifestUrl, CnbManifestUrl } : new[] { CnbLfManifestUrl, CnbPreviewManifestUrl, GitHubReleaseListUrl, CnbManifestUrl }
+            string[] Endpoints = PreferLfManifest && Channel != UpdateChannel.Stable
+                ? new[] { CnbLfManifestUrl }
+                : Channel == UpdateChannel.Stable
+                    ? Source == UpdateSource.GitHub ? new[] { GitHubLatestUrl, CnbManifestUrl } : new[] { CnbManifestUrl, GitHubLatestUrl }
                     : Source == UpdateSource.GitHub ? new[] { GitHubReleaseListUrl, CnbPreviewManifestUrl, GitHubLatestUrl, CnbManifestUrl } : new[] { CnbPreviewManifestUrl, GitHubReleaseListUrl, CnbManifestUrl, GitHubLatestUrl };
             foreach (string Endpoint in Endpoints)
             {
@@ -302,6 +308,8 @@ namespace PCL
                 }
             }
             if (Best is not null) return Best;
+            if (PreferLfManifest && Channel != UpdateChannel.Stable)
+                throw new Exception("LF 分支清单不存在或暂时无法读取；本分支不会回退到其他更新源。", Failure);
             throw new Exception("CNB 与 GitHub 更新源均未返回可用发布。", Failure);
         }
         internal static string DownloadUpdate(JObject Info, string Staged, UpdateTransport Transport = null)
@@ -436,10 +444,11 @@ namespace PCL
         {
             try
             {
+                if (PlusKernel.Current.Sandboxed) throw new Exception("当前处于 DS 沙箱环境，已禁用 OTA 下载与替换，避免文件替换损坏程序。请以管理员权限在正常环境运行启动器。");
                 if (InstanceDeletionOperation.HasActiveOperations) throw new Exception("版本删除尚未完成，请稍后再更新启动器。");
                 string Folder = Path.Combine(Paths.Base, "PCL", "Updates"); Directory.CreateDirectory(Folder);
                 string Staged = Path.Combine(Folder, ModBase.LauncherExecutableName);
-                ModMain.Hint("正在下载 PCL Living Fork 更新……");
+                ModMain.Hint("正在下载 PCL Plus 更新……");
                 string ExpectedHash = DownloadUpdate(ReleaseForDownloadSource(Info, Source), Staged);
                 if (ModNet.HasDownloadingTask()) throw new Exception("仍有下载任务正在进行。请等待任务结束后重试更新。");
                 string Target = Process.GetCurrentProcess().MainModule.FileName;
@@ -499,6 +508,7 @@ namespace PCL
         // 沿用官方 PCL 的流程：运行已下载的新 EXE，由新进程替换退出后的旧 EXE。
         internal static void ReplaceExecutable(string Staged, string Target, string ExpectedHash, bool Restart)
         {
+            if (PlusKernel.Current.Sandboxed) throw new Exception("当前处于 DS 沙箱环境，已禁止替换启动器文件。");
             ValidateExecutable(Staged, ExpectedHash);
             string Temporary = Target + ".updating-" + Guid.NewGuid().ToString("N");
             string Backup = Target + ".update-backup-" + Guid.NewGuid().ToString("N");

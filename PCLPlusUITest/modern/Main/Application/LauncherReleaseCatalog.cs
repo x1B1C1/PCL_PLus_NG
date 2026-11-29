@@ -74,7 +74,7 @@ internal sealed class LauncherReleaseCatalog {
         var channel = ModLauncherUpdate.PreferredUpdateChannel();
         bool development = version == "dev_edition";
         var unfiltered = new List<LauncherReleaseEntry> {
-            new(version, "PCL Plus", development ? "当前构建 · 本机开发版" : "当前已安装版本",
+            new(version, ModBase.LauncherTitle, development ? "当前构建 · 本机开发版" : "当前已安装版本",
                 null, !development && version.Contains('-'), development, false, null)
         };
         LatestUpdateRelease = null;

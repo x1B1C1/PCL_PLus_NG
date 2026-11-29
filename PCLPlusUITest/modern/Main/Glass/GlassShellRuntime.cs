@@ -63,6 +63,7 @@ internal sealed class GlassShellRuntime : IDisposable {
         view.RecentWorldRequested += OnRecentWorldRequested;
         view.BackRequested += OnBackRequested;
         view.NavigationRequested += OnNavigationRequested;
+        view.ModuleRequested += OnModuleRequested;
         view.DependencyCheckChanged += OnDependencyCheckChanged;
         view.AutoFillChanged += OnAutoFillChanged;
     }
@@ -173,6 +174,7 @@ internal sealed class GlassShellRuntime : IDisposable {
         _view.RecentWorldRequested -= OnRecentWorldRequested;
         _view.BackRequested -= OnBackRequested;
         _view.NavigationRequested -= OnNavigationRequested;
+        _view.ModuleRequested -= OnModuleRequested;
         _view.DependencyCheckChanged -= OnDependencyCheckChanged;
         _view.AutoFillChanged -= OnAutoFillChanged;
         AccountRequested = null;
@@ -391,6 +393,17 @@ internal sealed class GlassShellRuntime : IDisposable {
         VerifyUsable();
         if (page is not (0 or 1 or 10 or 2 or 3 or 4)) return;
         _owner.PageChange((FormMain.PageType)page);
+        _requestWorkspaceRefresh();
+    }
+    private void OnModuleRequested(int module) {
+        VerifyUsable();
+        var sub = module == 4 ? FormMain.PageSubType.OtherLunar : FormMain.PageSubType.OtherBedrock;
+        try { _owner.PageChange(FormMain.PageType.Other, sub); }
+        catch (Exception error) {
+            Logger.Warn(error, "打开附加模块页面失败");
+            PCLPlus.Core.Diagnostics.PlusLog.Error("模块", "打开附加模块页面失败：" + error);
+            ModMain.Hint("打开模块页面失败，请查看日志：" + error.Message, ModMain.HintType.Red);
+        }
         _requestWorkspaceRefresh();
     }
     private void OnDependencyCheckChanged(bool value) => SetDependencySetting("LaunchModDependencyCheck", value);

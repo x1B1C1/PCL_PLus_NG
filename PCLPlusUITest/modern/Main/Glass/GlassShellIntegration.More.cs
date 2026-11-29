@@ -70,8 +70,6 @@ internal sealed partial class GlassShellIntegration
         var items = new List<GlassSidebarItem>();
         if (FormMain.ShowMorePage(Sub.OtherHelp)) items.Add(Item("帮助", Sub.OtherHelp, GlassSidebarIcons.Help, refresh: true));
         items.Add(Item("投影管理", Sub.OtherSchematics, ResourceBrowserCatalog.Find(Sub.DownloadDataPack)!.Icon));
-        items.Add(Item("Lunar Client", Sub.OtherLunar, LunarIcon));
-        items.Add(Item("基岩版", Sub.OtherBedrock, BedrockIcon));
         if (FormMain.ShowMorePage(Sub.OtherAbout)) items.Add(Item("关于与鸣谢", Sub.OtherAbout, GlassSidebarIcons.About));
         if (FormMain.ShowMorePage(Sub.OtherTest)) items.Add(Item("工具百宝箱", Sub.OtherTest, GlassSidebarIcons.Toolbox));
         return items;

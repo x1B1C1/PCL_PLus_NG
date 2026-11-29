@@ -2,6 +2,8 @@
 // PCL‑Plus 业务内核在 Living Fork 宿主中的唯一入口：只做生命周期初始化和日志转发。
 #nullable enable
 using System;
+using System.Linq;
+using System.Windows;
 using PCLPlus.Core.Diagnostics;
 using PCLPlus.Core.Hosting;
 using PCLPlus.Core.Update;
@@ -26,6 +28,13 @@ internal static class PlusIntegration
             ModLauncherUpdate.ChangeUpdateChannel(
                 PlusKernel.Current.Channel == LauncherChannel.Stable ? 0 : 1, () => true);
             ModLauncherUpdate.PreferLfManifest = PlusKernel.Current.Channel == LauncherChannel.Lf;
+            if (PlusKernel.Current.Sandboxed) {
+                Logger.Warn("DS 沙箱环境检测：" + PlusKernel.Current.Sandbox?.Detail, LogBehavior.None);
+                if (!Environment.GetCommandLineArgs().Contains("--test", StringComparer.Ordinal)) {
+                    Application.Current?.Dispatcher.BeginInvoke(new Action(() => ModMain.MyMsgBox(
+                        SandboxStatus.RestrictedMessage, "DS 沙箱环境", "确定", IsWarn: true)));
+                }
+            }
             Logger.Info("PCL‑Plus 业务内核已接入 Living Fork 宿主。", LogBehavior.None);
         }
         catch (Exception error) {

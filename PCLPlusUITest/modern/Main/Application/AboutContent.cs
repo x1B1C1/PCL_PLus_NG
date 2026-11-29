@@ -12,7 +12,7 @@ internal static class AboutContent
         new("龙腾猫跃", "PCL 原作者", "/LivingPCL;component/Images/Heads/LTCat.jpg", new("支持原作者", "https://meloong.com/afd/a/LTCat")),
         new("HerobrineXia", "PCL 协力开发者", "/LivingPCL;component/Images/Heads/HerobrineXia.png", null),
         new("DDZmumo", "PCL Plus 维护者 · 功能与体验改进", "/LivingPCL;component/Images/Heads/DDZmumo.png", new("GitHub 主页", "https://github.com/DDZmumo")),
-        new("PCL Plus", "当前版本：%VERSION%", "/LivingPCL;component/Images/Branding/LivingPCL-256.png", new("检查更新", null)),
+        new(ModBase.LauncherTitle, "当前版本：%VERSION%", "/LivingPCL;component/Images/Branding/LivingPCL-256.png", new("检查更新", null)),
     ];
 
     internal static readonly Credit[] Credits = [
