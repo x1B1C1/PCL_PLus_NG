@@ -673,7 +673,7 @@
                     <Image x:Name="CrashBodySnapshot" Stretch="Fill" Visibility="Collapsed" IsHitTestVisible="False" />
                 </Grid>
             </Grid>
-            <Grid x:Name="WindowControlsSurface" Panel.ZIndex="5" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,12,12,0" Background="Transparent" MouseLeftButtonDown="Chrome_MouseLeftButtonDown">
+            <Grid x:Name="WindowControlsSurface" Panel.ZIndex="5" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,14,20,0" Background="Transparent" MouseLeftButtonDown="Chrome_MouseLeftButtonDown">
                 <Canvas x:Name="WindowControlsWallpaperFrost" IsHitTestVisible="False" Visibility="Collapsed">
                     <Grid x:Name="WindowControlsBodyFrost" IsHitTestVisible="False">
                         <Grid.Effect>
