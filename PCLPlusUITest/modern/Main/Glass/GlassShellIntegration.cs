@@ -620,9 +620,16 @@ internal sealed partial class GlassShellIntegration : IDisposable {
     }
     private void OnDrag(object? sender, EventArgs args) {
         if (Mouse.LeftButton != MouseButtonState.Pressed) return;
+        _windowDragging = true;
         try { _owner.DragMove(); }
         catch (InvalidOperationException) { }
+        finally
+        {
+            _windowDragging = false;
+            QueueWorkAreaCheck();
+        }
     }
+    private bool _windowDragging;
     internal static string ReadSelectedWallpaper() => Settings.Get<int>("UiBackgroundMode") == 0
         ? Settings.Get<string>("UiGlassWallpaperPath") ?? ""
         : "";
@@ -794,7 +801,7 @@ internal sealed partial class GlassShellIntegration : IDisposable {
 
     private void QueueWorkAreaCheck()
     {
-        if (_disposed || !_owner.IsLoaded || !CanRenderWindow || _owner.GlassPreviewState is not null ||
+        if (_disposed || _windowDragging || !_owner.IsLoaded || !CanRenderWindow || _owner.GlassPreviewState is not null ||
             _workAreaCheck?.Status == DispatcherOperationStatus.Pending) return;
         _workAreaCheck = _owner.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
         {
