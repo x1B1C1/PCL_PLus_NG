@@ -144,7 +144,7 @@ internal sealed partial class GlassTerracottaPage : ContentControl, IDisposable
                     ? PlusKernel.Current.PlusLink.DisplayCode
                     : "未创建房间",
                 ToolTip = "IPv6 直连房间回执码，点击可复制",
-                IconData = "M12,20.2 A1.8,1.8 0 1 1 11.99,20.19 Z M12,14.6 C9.5,14.6 7.2,15.6 5.5,17.2 L7.9,19.6 C9,18.6 10.4,18 12,18 C13.6,18 15,18.6 16.1,19.6 L18.5,17.2 C16.8,15.6 14.5,14.6 12,14.6 Z M12,8.8 C7.9,8.8 4.1,10.3 1.3,12.9 L3.7,15.3 C6,13.2 8.9,12 12,12 C15.1,12 18,13.2 20.3,15.3 L22.7,12.9 C19.9,10.3 16.1,8.8 12,8.8 Z",
+                IconData = "M3.5,8.5 C7,4.5 17,4.5 20.5,8.5 M6.5,12.5 C9,9.8 15,9.8 17.5,12.5 M9.5,16.5 C10.8,15.2 13.2,15.2 14.5,16.5",
                 IsEnabled = !_disposed,
                 Invoked = () => CopyOrCreateIpv6Code()
             }
@@ -197,8 +197,8 @@ internal sealed partial class GlassTerracottaPage : ContentControl, IDisposable
         }
         else if (choice == 2)
         {
-            if (create) _ = _view.StartIpv6FromChoiceAsync();
-            else _ = _view.JoinPlusLinkAsync();
+            if (create) _view.ShowIpv6Prepare();
+            else _view.ShowIpv6Join();
         }
     }
 
@@ -258,12 +258,16 @@ internal sealed partial class GlassTerracottaPage : ContentControl, IDisposable
         private readonly Button _uninstall;
         private readonly TextBlock _uninstallDot;
 
-        // ---- IPv6 直连（PCL_Plus 内核） ----
+        // ---- IPv6 直连（PCL_Plus 内核，与陶瓦同状态机） ----
         private readonly FrameworkElement _ipv6Plate;
-        private readonly TextBlock _ipv6Status, _ipv6Detail, _ipv6Hint;
-        private readonly Button _ipv6Toggle, _ipv6Refresh;
+        private readonly TextBlock _ipv6Status, _ipv6Title, _ipv6Detail, _ipv6Hint, _ipv6JoinError, _ipv6ReadyCode, _ipv6MembersCount;
+        private readonly Button _ipv6Toggle, _ipv6Refresh, _ipv6JoinButton, _ipv6Paste, _ipv6Copy, _ipv6Exit;
+        private readonly TextBox _ipv6JoinCode;
+        private readonly FrameworkElement _ipv6Actions, _ipv6PreparePanel, _ipv6JoinPanel, _ipv6ReadyPanel, _ipv6MembersPanel, _ipv6JoinGuide;
+        private readonly StepRow[] _ipv6HostSteps, _ipv6JoinSteps;
         private string _ipv6Signature = "";
-        private bool _ipv6Probed;
+        private bool _ipv6Probed, _ipv6JoinMode;
+        private DateTime _ipv6CopiedAt = DateTime.MinValue;
 
         // ---- 联机与网络（从 Plus 设置页迁移） ----
         private TextBlock _networkState = null!;
@@ -416,7 +420,7 @@ internal sealed partial class GlassTerracottaPage : ContentControl, IDisposable
 
             _stack.Children.Add(_hostGuide); _stack.Children.Add(_joinGuide); _stack.Children.Add(_membersPlate);
 
-            // ---------- IPv6 直连（自研，复刻陶瓦卡片版式） ----------
+            // ---------- IPv6 直连（自研，复刻陶瓦状态机） ----------
             var ipv6 = new StackPanel();
             var ipv6Halo = new Grid { Width = 96, Height = 96, HorizontalAlignment = HorizontalAlignment.Center, IsHitTestVisible = false, Margin = new Thickness(0, 4, 0, 0) };
             var ipv6Ring = new Ellipse { Width = 84, Height = 84, StrokeThickness = 3, Opacity = .45 };
@@ -426,8 +430,8 @@ internal sealed partial class GlassTerracottaPage : ContentControl, IDisposable
             ipv6Halo.Children.Add(ipv6Ring); ipv6Halo.Children.Add(ipv6Mark);
             _ipv6Status = owner.PlainText(""); _ipv6Status.FontSize = 12; _ipv6Status.TextAlignment = TextAlignment.Center; _ipv6Status.Margin = new Thickness(0, 10, 0, 0);
             _ipv6Status.SetResourceReference(TextBlock.ForegroundProperty, "GlassPresentationSecondary");
-            var ipv6Title = owner.PlainText("IPv6 直连联机"); ipv6Title.FontSize = 22; ipv6Title.FontWeight = FontWeights.SemiBold; ipv6Title.TextAlignment = TextAlignment.Center; ipv6Title.Margin = new Thickness(0, 12, 0, 0);
-            ipv6Title.SetResourceReference(TextBlock.FontFamilyProperty, "GlassPresentationDisplayFont");
+            _ipv6Title = owner.PlainText("IPv6 直连联机"); _ipv6Title.FontSize = 22; _ipv6Title.FontWeight = FontWeights.SemiBold; _ipv6Title.TextAlignment = TextAlignment.Center; _ipv6Title.TextWrapping = TextWrapping.Wrap; _ipv6Title.Margin = new Thickness(0, 12, 0, 0);
+            _ipv6Title.SetResourceReference(TextBlock.FontFamilyProperty, "GlassPresentationDisplayFont");
             _ipv6Detail = owner.PlainText("依托公网 IPv6 直连，无需中转服务器；无公网 IPv6 时该方案不可用。");
             _ipv6Detail.FontSize = 13.5; _ipv6Detail.TextAlignment = TextAlignment.Center; _ipv6Detail.TextWrapping = TextWrapping.Wrap;
             _ipv6Detail.Margin = new Thickness(24, 6, 24, 0); _ipv6Detail.MaxWidth = 520; _ipv6Detail.HorizontalAlignment = HorizontalAlignment.Center;
@@ -435,21 +439,82 @@ internal sealed partial class GlassTerracottaPage : ContentControl, IDisposable
             _ipv6Hint = owner.PlainText(""); _ipv6Hint.FontSize = 12; _ipv6Hint.TextAlignment = TextAlignment.Center; _ipv6Hint.TextWrapping = TextWrapping.Wrap;
             _ipv6Hint.Margin = new Thickness(24, 8, 24, 0); _ipv6Hint.MaxWidth = 520; _ipv6Hint.HorizontalAlignment = HorizontalAlignment.Center;
             _ipv6Hint.SetResourceReference(TextBlock.ForegroundProperty, "GlassPresentationSecondary");
-            var ipv6Actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 16, 0, 0) };
-            _ipv6Toggle = Primary("开始直连", () => _ = ToggleIpv6Async());
-            _ipv6Toggle.Visibility = Visibility.Visible;
+
+            _ipv6HostSteps = new[]
+            {
+                new StepRow(_owner, 1, "选择游戏实例", Action("选择实例", _page.ChooseInstance)),
+                new StepRow(_owner, 2, "进入存档并对局域网开放", Action("启动游戏", _page.LaunchGame)),
+                new StepRow(_owner, 3, "创建房间并分享回执码", null)
+            };
+            _ipv6PreparePanel = GuidePlate("开房准备", "按顺序完成，IPv6 直连会在本机监听；如系统防火墙弹窗请选择允许。", _ipv6HostSteps);
+            _ipv6JoinSteps = new[]
+            {
+                new StepRow(_owner, 1, "获取回执码", null),
+                new StepRow(_owner, 2, "粘贴并加入", null),
+                new StepRow(_owner, 3, "进入多人游戏", Action("启动游戏", _page.LaunchGame))
+            };
+            _ipv6JoinGuide = GuidePlate("加入好友的房间", "粘贴房主发来的 D- 回执码，连接成功后从多人游戏进入。", _ipv6JoinSteps);
+
+            _ipv6JoinCode = new TextBox { Style = owner.StyleOf("GlassPresentationTextBox"), Height = 44, FontSize = 14, MaxLength = 256 };
+            AutomationProperties.SetName(_ipv6JoinCode, "IPv6 回执码");
+            var joinPlaceholder = new TextBlock { Text = "粘贴房主分享的 D- 回执码", Margin = new Thickness(15, 0, 15, 0), VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false, FontSize = 14 };
+            owner.TextStyle(joinPlaceholder); joinPlaceholder.SetResourceReference(TextBlock.ForegroundProperty, "GlassPresentationSecondary");
+            GlassPageResources.BindTextPlaceholder(_ipv6JoinCode, joinPlaceholder);
+            _ipv6JoinCode.KeyDown += (_, args) =>
+            {
+                if (args.Key != Key.Enter) return;
+                args.Handled = true;
+                _ = JoinIpv6FromPanelAsync();
+            };
+            _ipv6Paste = Action("粘贴", PasteIpv6Code); _ipv6Paste.MinWidth = 80; _ipv6Paste.Height = 44; _ipv6Paste.Margin = new Thickness(8, 0, 0, 0);
+            var joinField = new Grid { Children = { _ipv6JoinCode, joinPlaceholder } };
+            var joinRow = new Grid { Margin = new Thickness(24, 12, 24, 0), MaxWidth = 520, HorizontalAlignment = HorizontalAlignment.Center };
+            joinRow.ColumnDefinitions.Add(new ColumnDefinition()); joinRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            joinRow.Children.Add(joinField); Grid.SetColumn(_ipv6Paste, 1); joinRow.Children.Add(_ipv6Paste);
+            _ipv6JoinError = owner.PlainText(""); _ipv6JoinError.FontSize = 12.5; _ipv6JoinError.TextAlignment = TextAlignment.Center; _ipv6JoinError.TextWrapping = TextWrapping.Wrap;
+            _ipv6JoinError.Margin = new Thickness(24, 8, 24, 0); _ipv6JoinError.MaxWidth = 520; _ipv6JoinError.HorizontalAlignment = HorizontalAlignment.Center; _ipv6JoinError.Visibility = Visibility.Collapsed;
+            _ipv6JoinError.SetResourceReference(TextBlock.ForegroundProperty, "GlassPresentationDanger");
+            _ipv6JoinButton = Primary("加入房间", () => _ = JoinIpv6FromPanelAsync());
+            _ipv6JoinButton.HorizontalAlignment = HorizontalAlignment.Center; _ipv6JoinButton.Margin = new Thickness(0, 14, 0, 0);
+            var joinPanel = new StackPanel();
+            joinPanel.Children.Add(_ipv6JoinGuide); joinPanel.Children.Add(joinRow); joinPanel.Children.Add(_ipv6JoinError); joinPanel.Children.Add(_ipv6JoinButton);
+            _ipv6JoinPanel = joinPanel;
+
+            _ipv6ReadyCode = owner.PlainText(""); _ipv6ReadyCode.FontSize = 15; _ipv6ReadyCode.TextWrapping = TextWrapping.Wrap;
+            _ipv6ReadyCode.FontFamily = new FontFamily("Cascadia Mono, Consolas, Microsoft YaHei UI");
+            _ipv6Copy = Action("复制", CopyIpv6Code); _ipv6Copy.MinWidth = 80; _ipv6Copy.Height = 36; _ipv6Copy.Margin = new Thickness(12, 0, 0, 0); _ipv6Copy.VerticalAlignment = VerticalAlignment.Center;
+            var readyCodeRow = new Grid { Margin = new Thickness(0, 8, 0, 0) };
+            readyCodeRow.ColumnDefinitions.Add(new ColumnDefinition()); readyCodeRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            readyCodeRow.Children.Add(_ipv6ReadyCode); Grid.SetColumn(_ipv6Copy, 1); readyCodeRow.Children.Add(_ipv6Copy);
+            var readyTitle = owner.PlainText("房间已就绪"); readyTitle.FontSize = 16; readyTitle.FontWeight = FontWeights.SemiBold;
+            _ipv6Exit = Secondary("退出房间", ExitIpv6Room); _ipv6Exit.HorizontalAlignment = HorizontalAlignment.Center; _ipv6Exit.Margin = new Thickness(0, 14, 0, 0);
+            var readyStack = new StackPanel { Children = { readyTitle, readyCodeRow, _ipv6Exit } };
+            _ipv6ReadyPanel = SectionPlate(readyStack);
+
+            _ipv6MembersCount = owner.PlainText(""); _ipv6MembersCount.FontSize = 12.5;
+            _ipv6MembersCount.SetResourceReference(TextBlock.ForegroundProperty, "GlassPresentationSecondary");
+            var ipv6MembersTitle = owner.PlainText("房间成员"); ipv6MembersTitle.FontSize = 16; ipv6MembersTitle.FontWeight = FontWeights.SemiBold;
+            _ipv6MembersCount.Margin = new Thickness(0, 6, 0, 0);
+            var membersPanel = new StackPanel { Children = { ipv6MembersTitle, _ipv6MembersCount } };
+            _ipv6MembersPanel = SectionPlate(membersPanel);
+            _ipv6MembersPanel.Visibility = Visibility.Collapsed;
+
+            _ipv6Actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 16, 0, 0) };
+            _ipv6Toggle = Primary("创建房间", () => _ = StartIpv6FromChoiceAsync());
             _ipv6Refresh = Action("重新检测", () =>
             {
                 if (PlusKernel.Current.Initialized) PlusKernel.Current.Ipv6.RefreshAvailability();
                 _owner.Refresh();
             });
-            ipv6Actions.Children.Add(_ipv6Toggle); ipv6Actions.Children.Add(_ipv6Refresh);
+            ((StackPanel)_ipv6Actions).Children.Add(_ipv6Toggle); ((StackPanel)_ipv6Actions).Children.Add(_ipv6Refresh);
             var ipv6Note = owner.PlainText("自研方案 · 与陶瓦联机共用同一入口，同一时间仅能运行一种联机方式。");
             ipv6Note.FontSize = 11.5; ipv6Note.TextAlignment = TextAlignment.Center; ipv6Note.TextWrapping = TextWrapping.Wrap;
             ipv6Note.Margin = new Thickness(24, 10, 24, 0); ipv6Note.MaxWidth = 520; ipv6Note.HorizontalAlignment = HorizontalAlignment.Center;
             ipv6Note.SetResourceReference(TextBlock.ForegroundProperty, "GlassPresentationSecondary");
-            ipv6.Children.Add(ipv6Halo); ipv6.Children.Add(_ipv6Status); ipv6.Children.Add(ipv6Title);
-            ipv6.Children.Add(_ipv6Detail); ipv6.Children.Add(_ipv6Hint); ipv6.Children.Add(ipv6Actions); ipv6.Children.Add(ipv6Note);
+            ipv6.Children.Add(ipv6Halo); ipv6.Children.Add(_ipv6Status); ipv6.Children.Add(_ipv6Title);
+            ipv6.Children.Add(_ipv6Detail); ipv6.Children.Add(_ipv6Hint); ipv6.Children.Add(_ipv6Actions);
+            ipv6.Children.Add(_ipv6PreparePanel); ipv6.Children.Add(_ipv6JoinPanel); ipv6.Children.Add(_ipv6ReadyPanel); ipv6.Children.Add(_ipv6MembersPanel); ipv6.Children.Add(ipv6Note);
+            _ipv6JoinPanel.Visibility = Visibility.Collapsed; _ipv6ReadyPanel.Visibility = Visibility.Collapsed;
             _ipv6Plate = HeroPlate(ipv6);
             _stack.Children.Add(_ipv6Plate);
 
@@ -554,7 +619,10 @@ internal sealed partial class GlassTerracottaPage : ContentControl, IDisposable
                 _ipv6Probed = true;
                 kernel.Ipv6.RefreshAvailability();
             }
-            bool running = ready && kernel.Ipv6.State == MultiplayerState.Running;
+            PlusLinkCoordinator? link = ready ? kernel.PlusLink : null;
+            bool host = link is { Role: PlusLinkRole.Host };
+            bool guest = link is { Role: PlusLinkRole.Guest };
+            bool inRoom = host || guest;
             bool terracottaBusy = stage != TerracottaLobbyController.LobbyStage.Lobby;
             if (!terracottaBusy && ready && kernel.Gate.Owner == "陶瓦联机") kernel.ReleaseTerracotta();
             if (_networkState is not null)
@@ -563,26 +631,164 @@ internal sealed partial class GlassTerracottaPage : ContentControl, IDisposable
                 if (!_port.IsKeyboardFocusWithin)
                     _port.Text = ready ? kernel.Settings.GetInt(PlusSettingKeys.Ipv6Port, 25566).ToString() : "25566";
             }
-            string signature = ready ? $"{kernel.Ipv6.State}|{kernel.Ipv6.PeerCount}|{kernel.Ipv6.Availability.Available}|{kernel.Ipv6.Availability.Detail}" : "off";
+
+            _ipv6PreparePanel.Visibility = !inRoom && !_ipv6JoinMode ? Visibility.Visible : Visibility.Collapsed;
+            _ipv6JoinPanel.Visibility = !inRoom && _ipv6JoinMode ? Visibility.Visible : Visibility.Collapsed;
+            _ipv6ReadyPanel.Visibility = inRoom ? Visibility.Visible : Visibility.Collapsed;
+            _ipv6MembersPanel.Visibility = host ? Visibility.Visible : Visibility.Collapsed;
+            _ipv6Actions.Visibility = inRoom ? Visibility.Collapsed : Visibility.Visible;
+            _ipv6JoinButton.IsEnabled = ready;
+
+            string signature = ready
+                ? $"{link?.Role}|{link?.PeerCount}|{_ipv6JoinMode}|{kernel.Ipv6.Availability.Available}|{kernel.Ipv6.Availability.Detail}"
+                : "off";
             if (_ipv6Signature != signature)
             {
                 _ipv6Signature = signature;
-                _ipv6Status.Text = !ready ? "内核未就绪" : running ? "运行中" : kernel.Ipv6.Availability.Available ? "可用" : "不可用";
-                _ipv6Hint.Text = !ready ? "PCL_Plus 业务内核尚未就绪，IPv6 直连暂不可用。"
-                    : running ? $"正在 {kernel.Ipv6.Endpoint} 监听，已连接 {kernel.Ipv6.PeerCount} 个客户端。"
-                    : kernel.Ipv6.Availability.Detail;
+                if (host)
+                {
+                    _ipv6Status.Text = "房间已就绪";
+                    _ipv6Title.Text = "房间已就绪";
+                    _ipv6Detail.Text = "把回执码发给好友，对方在 IPv6 直连中加入即可进入你的世界。";
+                    _ipv6Hint.Text = $"正在监听，已连接 {link!.PeerCount} 人。";
+                    _ipv6ReadyCode.Text = link.DisplayCode;
+                    _ipv6MembersCount.Text = $"房主 · 已连接 {link.PeerCount + 1} 人";
+                }
+                else if (guest)
+                {
+                    _ipv6Status.Text = "已加入房间";
+                    _ipv6Title.Text = "已加入房间";
+                    _ipv6Detail.Text = $"已连接房主，进入多人游戏后连接 127.0.0.1:{link!.ProxyPort}。";
+                    _ipv6Hint.Text = "";
+                    _ipv6ReadyCode.Text = "";
+                    _ipv6MembersCount.Text = "房客 · 已连接";
+                }
+                else
+                {
+                    _ipv6Status.Text = !ready ? "内核未就绪" : kernel.Ipv6.Availability.Available ? "可用" : "不可用";
+                    _ipv6Title.Text = "IPv6 直连联机";
+                    _ipv6Detail.Text = "依托公网 IPv6 直连，无需中转服务器；无公网 IPv6 时该方案不可用。";
+                    _ipv6Hint.Text = !ready ? "PCL_Plus 业务内核尚未就绪，IPv6 直连暂不可用。"
+                        : kernel.Ipv6.Availability.Detail;
+                    _ipv6ReadyCode.Text = "";
+                }
             }
-            _ipv6Toggle.Content = running ? "停止直连" : "开始直连";
-            _ipv6Toggle.IsEnabled = ready && (running || (!terracottaBusy && idle && kernel.Ipv6.Availability.Available));
+            _ipv6Copy.Visibility = host ? Visibility.Visible : Visibility.Collapsed;
+            _ipv6Copy.Content = (DateTime.UtcNow - _ipv6CopiedAt).TotalSeconds < 2 ? "已复制" : "复制";
+
+            _ipv6Toggle.Content = "创建房间";
+            _ipv6Toggle.IsEnabled = ready && !inRoom && idle && !terracottaBusy && kernel.Ipv6.Availability.Available;
             _ipv6Toggle.ToolTip = !ready ? "业务内核尚未就绪。"
-                : !running && terracottaBusy ? "陶瓦联机正在运行，请先退出房间。"
-                : !running && !kernel.Ipv6.Availability.Available ? "当前网络没有可用的公网 IPv6 地址。"
+                : terracottaBusy ? "陶瓦联机正在运行，请先退出房间。"
+                : !kernel.Ipv6.Availability.Available ? "当前网络没有可用的公网 IPv6 地址。"
                 : "";
-            if (running)
+            if (inRoom)
             {
                 _enable.IsEnabled = _create.IsEnabled = _join.IsEnabled = false;
-                _enable.ToolTip = _create.ToolTip = _join.ToolTip = "IPv6 直连正在运行，请先停止后再使用陶瓦联机。";
+                _enable.ToolTip = _create.ToolTip = _join.ToolTip = "IPv6 直连正在运行，请先退出房间后再使用陶瓦联机。";
             }
+        }
+
+        internal void ShowIpv6Prepare()
+        {
+            _ipv6JoinMode = false;
+            _owner.Refresh();
+        }
+
+        internal void ShowIpv6Join()
+        {
+            _ipv6JoinMode = true;
+            _ipv6JoinError.Visibility = Visibility.Collapsed;
+            _owner.Refresh();
+            _owner.Dispatcher.BeginInvoke(new Action(() => _ipv6JoinCode.Focus()));
+        }
+
+        private void PasteIpv6Code()
+        {
+            try
+            {
+                string text = Clipboard.GetText();
+                if (!string.IsNullOrWhiteSpace(text)) _ipv6JoinCode.Text = text.Trim();
+            }
+            catch (Exception ex)
+            {
+                _ipv6JoinError.Text = "粘贴失败，请手动输入回执码。";
+                _ipv6JoinError.Visibility = Visibility.Visible;
+                PlusLog.Warning("联机", "读取剪贴板失败：" + ex.Message);
+            }
+        }
+
+        private void CopyIpv6Code()
+        {
+            PlusLinkCoordinator? link = PlusKernel.Current.Initialized ? PlusKernel.Current.PlusLink : null;
+            if (link is not { Role: PlusLinkRole.Host }) return;
+            try
+            {
+                Clipboard.SetText(link.DisplayCode);
+                _ipv6CopiedAt = DateTime.UtcNow;
+                _ipv6Copy.Content = "已复制";
+                var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+                timer.Tick += (_, _) => { timer.Stop(); _owner.QueueRefresh(); };
+                timer.Start();
+            }
+            catch (Exception ex)
+            {
+                ModMain.Hint("复制回执码失败，请手动选择复制。", ModMain.HintType.Red);
+                PlusLog.Warning("联机", "复制回执码失败：" + ex.Message);
+            }
+        }
+
+        private void ExitIpv6Room()
+        {
+            PlusKernel.Current.StopPlusLink();
+            _ipv6JoinMode = false;
+            _ipv6JoinCode.Text = "";
+            _ipv6JoinError.Visibility = Visibility.Collapsed;
+            _owner.Refresh();
+            _owner._requestSidebarRefresh();
+        }
+
+        private async Task JoinIpv6FromPanelAsync()
+        {
+            PlusKernel kernel = PlusKernel.Current;
+            if (!kernel.Initialized)
+            {
+                _ipv6JoinError.Text = "PCL_Plus 业务内核尚未就绪。";
+                _ipv6JoinError.Visibility = Visibility.Visible;
+                return;
+            }
+            string input = _ipv6JoinCode.Text.Trim();
+            if (string.IsNullOrWhiteSpace(input))
+            {
+                _ipv6JoinError.Text = "请输入房主分享的 D- 回执码。";
+                _ipv6JoinError.Visibility = Visibility.Visible;
+                return;
+            }
+            if (!InviteCodeCodec.TryDecode(PlusLinkCoordinator.NormalizeDisplayCode(input), out _, out _))
+            {
+                _ipv6JoinError.Text = "回执码格式不正确，请检查后重试。";
+                _ipv6JoinError.Visibility = Visibility.Visible;
+                return;
+            }
+            _ipv6JoinError.Visibility = Visibility.Collapsed;
+            _ipv6JoinButton.IsEnabled = false;
+            if (!kernel.JoinPlusLink(input, out string message))
+            {
+                _ipv6JoinError.Text = message;
+                _ipv6JoinError.Visibility = Visibility.Visible;
+                _ipv6JoinButton.IsEnabled = true;
+                return;
+            }
+            if (!await WaitConnectedAsync(12000).ConfigureAwait(true))
+            {
+                kernel.StopPlusLink();
+                _ipv6JoinError.Text = "连接超时，请确认房主仍在房间且回执码未过期。";
+                _ipv6JoinError.Visibility = Visibility.Visible;
+                _ipv6JoinButton.IsEnabled = true;
+                return;
+            }
+            _owner.Refresh();
+            _owner._requestSidebarRefresh();
         }
 
         private async Task ToggleIpv6Async()
@@ -1111,7 +1317,7 @@ internal sealed partial class GlassTerracottaPage : ContentControl, IDisposable
             if (PlusKernel.Current.Initialized) PlusKernel.Current.Ipv6.Changed -= OnIpv6Changed;
             UpdateFrames();
             foreach (SpringMotion motion in new[] { _arcPresence, _badgeMotion, _titleMotion, _markMotion, _flowMotion }) motion.Dispose();
-            foreach (StepRow step in _hostSteps.Concat(_joinSteps)) step.Dispose();
+            foreach (StepRow step in _hostSteps.Concat(_joinSteps).Concat(_ipv6HostSteps).Concat(_ipv6JoinSteps)) step.Dispose();
         }
 
         // ---------- Building blocks ----------
