@@ -50,7 +50,7 @@ public partial class FormMain
             if (subPage is not (PageSubType.OtherHelp or PageSubType.OtherAbout or PageSubType.OtherTest or PageSubType.OtherSchematics or PageSubType.OtherLunar or PageSubType.OtherBedrock)) subPage = PageSubType.OtherAbout;
             if (!ShowMorePage(subPage))
                 subPage = ShowMorePage(PageSubType.OtherHelp) ? PageSubType.OtherHelp :
-                    ShowMorePage(PageSubType.OtherAbout) ? PageSubType.OtherAbout : PageSubType.OtherTest;
+                    ShowMorePage(PageSubType.OtherAbout) ? PageSubType.OtherAbout : PageSubType.OtherSchematics;
         }
 
         if (glassShell is null || !glassShell.OwnsPage(target, subPage)) {

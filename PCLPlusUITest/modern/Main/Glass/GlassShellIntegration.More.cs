@@ -71,7 +71,6 @@ internal sealed partial class GlassShellIntegration
         if (FormMain.ShowMorePage(Sub.OtherHelp)) items.Add(Item("帮助", Sub.OtherHelp, GlassSidebarIcons.Help, refresh: true));
         items.Add(Item("投影管理", Sub.OtherSchematics, ResourceBrowserCatalog.Find(Sub.DownloadDataPack)!.Icon));
         if (FormMain.ShowMorePage(Sub.OtherAbout)) items.Add(Item("关于与鸣谢", Sub.OtherAbout, GlassSidebarIcons.About));
-        if (FormMain.ShowMorePage(Sub.OtherTest)) items.Add(Item("工具百宝箱", Sub.OtherTest, GlassSidebarIcons.Toolbox));
         return items;
 
         GlassSidebarItem Item(string title, Sub sub, string icon, bool refresh = false) => new() {
