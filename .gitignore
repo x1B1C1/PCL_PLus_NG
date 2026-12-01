@@ -7,3 +7,10 @@
 *.suo
 *.nupkg
 **/release-*/
+
+# 启动桩的构建产物（由 build-payload.ps1 生成，不入库）
+PCLPlus.Bootstrap/payload.zip
+PCLPlus.Bootstrap/payload.manifest.json
+PCLPlus.Bootstrap/dist/
+dist/
+
