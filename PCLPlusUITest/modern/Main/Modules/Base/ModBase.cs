@@ -37,9 +37,9 @@ namespace PCL
         public const string UpdateProductId = "pclplus-launcher";
         public const string LauncherExecutableName = "PCL_Plus 7.0Beta1.exe";
         public const string LauncherRepository = "x1B1C1/PCL_Plus";
-        public const string LauncherRepositoryUrl = "https://github.com/" + LauncherRepository;
-        public const string LauncherIssuesUrl = LauncherRepositoryUrl + "/issues";
-        public const string LauncherReleasesUrl = LauncherRepositoryUrl + "/releases";
+        public const string LauncherRepositoryUrl = "https://github.com/x1B1C1/PCL_Plus/";
+        public const string LauncherIssuesUrl = LauncherRepositoryUrl + "issues";
+        public const string LauncherReleasesUrl = LauncherRepositoryUrl + "releases";
         public const string LauncherCnbRepository = "x1B1C1/PCL_Plus";
         public const string LauncherCnbUrl = "https://cnb.cool/" + LauncherCnbRepository;
         public const string CommitHash = ""; // Commit Hash，由 GitHub Workflow 自动替换

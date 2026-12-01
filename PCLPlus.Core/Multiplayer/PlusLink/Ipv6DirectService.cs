@@ -6,6 +6,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using PCLPlus.Core.Diagnostics;
@@ -130,6 +131,25 @@ public sealed class Ipv6HostSession : IAsyncDisposable
         if (token == 0) token = 0x50434C36;
 
         return new Ipv6HostSession(udp, publicIpv6, (ushort)localEp.Port, token, initialMcPort, requireOnlineAuth);
+    }
+
+    private const string AckControlPrefix = "PCLACK1:";
+    private static readonly byte[] AckControlPrefixBytes = Encoding.ASCII.GetBytes(AckControlPrefix);
+
+    private static bool TryReadAckControl(ReadOnlySpan<byte> packet, out string? ackCode)
+    {
+        ackCode = null;
+        if (packet.Length <= AckControlPrefixBytes.Length) return false;
+        if (!packet[..AckControlPrefixBytes.Length].SequenceEqual(AckControlPrefixBytes)) return false;
+        try
+        {
+            ackCode = Encoding.UTF8.GetString(packet[AckControlPrefixBytes.Length..]).Trim();
+            return ackCode.Length > 0;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     public bool TryAcceptGuestAck(string? ackCode, out string message)
@@ -304,9 +324,15 @@ public sealed class Ipv6HostSession : IAsyncDisposable
 
                 var remoteEp = TunnelBridgeHelper.NormalizeEndpoint(rawRemoteEp);
                 var packet = buffer.AsSpan(0, res.ReceivedBytes);
-                // 只有房主输入 ACK 放行的端点才能进入隧道；邀请码本身不代表放行。
                 if (!_peers.TryGetValue(remoteEp, out var entry))
+                {
+                    // 房客启动后会把回执码作为一次性控制包发到房主 UDP 端口，
+                    // 房主收到后直接完成放行，不需要再手工粘贴回执码。
+                    if (TryReadAckControl(packet, out string? guestAck) &&
+                        TryAcceptGuestAck(guestAck, out string acceptMessage))
+                        PlusLog.Info("联机", $"[Host] 已自动放行房客回执：{acceptMessage}");
                     continue;
+                }
                 entry.Peer.HandleIncomingPacket(packet);
             }
             catch (OperationCanceledException)
@@ -463,6 +489,22 @@ public sealed class Ipv6GuestSession : IAsyncDisposable
         _lanAnnounceTask = Task.Run(() => LanBroadcastHelper.RunAnnouncerAsync(
             () => (IsConnected, "好友的 MC 房间", LocalProxyPort),
             _cts.Token));
+        _ = SendAckControlAsync();
+    }
+
+    /// <summary>把回执码作为一次性控制包发给房主，房主收到后自动放行本机。</summary>
+    private async Task SendAckControlAsync()
+    {
+        try
+        {
+            byte[] data = Encoding.UTF8.GetBytes("PCLACK1:" + AckCode);
+            await _udp.SendToAsync(data, SocketFlags.None, _hostEndpoint, _cts.Token).ConfigureAwait(false);
+            PlusLog.Info("联机", "[Guest] 已向房主发送回执码控制包。");
+        }
+        catch (Exception ex)
+        {
+            PlusLog.Warning("联机", $"[Guest] 回执码控制包发送失败：{ex.Message}");
+        }
     }
 
     public static Ipv6GuestSession Start(IPAddress localPublicIpv6, InviteCodePayload hostInvite)

@@ -21,8 +21,6 @@
 <Compile Include="FormMain.Navigation.cs" />
 <Page Include="Glass/GlassLauncherView.xaml" />
 <Page Include="Glass/GlassPresentationResources.xaml" />
-<Page Include="Localization/Strings.zh-CN.xaml" />
-<Page Include="Localization/Strings.en-US.xaml" />
 <Page Include="Themes/Generic.xaml" />
 <Compile Include="Controls/Behaviors/ClipboardInterceptor.cs" />
 <Compile Include="Controls/Behaviors/Interfaces.cs" />

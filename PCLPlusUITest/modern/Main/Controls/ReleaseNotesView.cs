@@ -153,7 +153,7 @@ internal sealed class ReleaseNotesView : FlowDocumentScrollViewer, IGlassDialogC
     private Span Link(string address)
     {
         if (string.IsNullOrWhiteSpace(address)) return new Span();
-        if (!Uri.TryCreate(new Uri(ModBase.LauncherRepositoryUrl + "/"), address, out Uri uri) || (uri.Scheme != "https" && uri.Scheme != "http")) return new Span();
+        if (!Uri.TryCreate(new Uri(ModBase.LauncherRepositoryUrl), address, out Uri uri) || (uri.Scheme != "https" && uri.Scheme != "http")) return new Span();
         var link = new Hyperlink { NavigateUri = uri };
         link.SetResourceReference(TextElement.ForegroundProperty, "GlassPresentationAccent");
         link.RequestNavigate += (_, args) => { args.Handled = true; openLink(uri.AbsoluteUri); };

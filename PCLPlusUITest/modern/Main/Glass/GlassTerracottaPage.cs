@@ -6,6 +6,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
@@ -16,8 +17,10 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
+using PCLPlus.Core.Diagnostics;
 using PCLPlus.Core.Hosting;
 using PCLPlus.Core.Multiplayer;
+using PCLPlus.Core.Multiplayer.PlusLink;
 using PCLPlus.Core.Settings;
 using PCLLF.Wpf.Glass;
 using PCLLF.Wpf.Motion;
@@ -134,8 +137,40 @@ internal sealed partial class GlassTerracottaPage : ContentControl, IDisposable
             new() {
                 Label = "组件更新", IconData = "M11,3 H13 V13.2 L16.6,9.6 L18,11 L12,17 L6,11 L7.4,9.6 L11,13.2 Z M4,19 H20 V21 H4 Z",
                 IsEnabled = !_disposed, IsSelected = !lobby, Invoked = () => Controller.ShowSection(TerracottaLobbyController.LobbySection.Updates)
+            },
+            new() {
+                Label = "IPv6 直连",
+                Detail = PlusKernel.Current.Initialized && PlusKernel.Current.PlusLink.Role == PlusLinkRole.Host
+                    ? PlusKernel.Current.PlusLink.DisplayCode
+                    : "未创建房间",
+                ToolTip = "IPv6 直连房间回执码，点击可复制",
+                IconData = "M12,20.2 A1.8,1.8 0 1 1 11.99,20.19 Z M12,14.6 C9.5,14.6 7.2,15.6 5.5,17.2 L7.9,19.6 C9,18.6 10.4,18 12,18 C13.6,18 15,18.6 16.1,19.6 L18.5,17.2 C16.8,15.6 14.5,14.6 12,14.6 Z M12,8.8 C7.9,8.8 4.1,10.3 1.3,12.9 L3.7,15.3 C6,13.2 8.9,12 12,12 C15.1,12 18,13.2 20.3,15.3 L22.7,12.9 C19.9,10.3 16.1,8.8 12,8.8 Z",
+                IsEnabled = !_disposed,
+                Invoked = () => CopyOrCreateIpv6Code()
             }
         ];
+    }
+
+    private void CopyOrCreateIpv6Code()
+    {
+        if (_disposed) return;
+        PlusKernel kernel = PlusKernel.Current;
+        if (kernel.Initialized && kernel.PlusLink.Role == PlusLinkRole.Host)
+        {
+            string code = kernel.PlusLink.DisplayCode ?? "";
+            try
+            {
+                Clipboard.SetText(code);
+                ModMain.Hint("回执码已复制：" + code);
+            }
+            catch (Exception ex)
+            {
+                PlusLog.Warning("联机", "复制 IPv6 回执码失败：" + ex.Message);
+                ModMain.Hint("剪贴板不可用，请手动复制回执码。");
+            }
+            return;
+        }
+        ChooseLinkMode(create: true);
     }
 
     private void ChooseLinkMode(bool create)
@@ -564,6 +599,7 @@ internal sealed partial class GlassTerracottaPage : ContentControl, IDisposable
                 {
                     await kernel.StopIpv6Async();
                     ModMain.Hint("IPv6 直连已停止。");
+                    _owner._requestSidebarRefresh();
                 }
                 else
                 {
@@ -588,64 +624,102 @@ internal sealed partial class GlassTerracottaPage : ContentControl, IDisposable
             }
             if (kernel.PlusLink.Role != PlusLinkRole.None)
             {
-                ModMain.Hint("Plus 联机已经在运行，请先停止当前房间。");
-                return Task.CompletedTask;
+                if (ModMain.MyMsgBox(
+                        "IPv6 直连房间已经在运行。重新创建会生成新的回执码并断开当前连接，是否继续？",
+                        "IPv6 直连 · 重新创建", "重新创建", "取消", IsWarn: true) != 1)
+                    return Task.CompletedTask;
+                kernel.StopPlusLink();
             }
 
             if (!kernel.StartPlusLinkHost(25565, out string message))
             {
-                ModMain.Hint(message);
+                ModMain.MyMsgBox(message, "IPv6 直连 · 创建失败", "确定", IsWarn: true);
                 _owner.Refresh();
                 return Task.CompletedTask;
             }
 
-            string invite = kernel.PlusLink.InviteCode ?? "";
-            try { Clipboard.SetText(invite); } catch { }
-            ModMain.MyMsgBox(
-                "房间已创建，邀请码已复制到剪贴板。把它发给好友：\n\n" + invite +
-                "\n\n好友加入后会得到一段 ACK- 开头的回执码，粘贴到下一步即可完成校验。",
-                "Plus 联机 · 创建房间", "好");
-            string ack = ModMain.MyMsgBoxInput("粘贴好友回执码", "好友把 ACK- 开头的回执码发给你后，粘贴到这里。", "");
-            if (!string.IsNullOrWhiteSpace(ack))
+            string code = kernel.PlusLink.DisplayCode ?? "";
+            _owner._requestSidebarRefresh();
+            bool copied = false;
+            try
             {
-                kernel.AcceptPlusLinkAck(ack.Trim(), out string result);
-                ModMain.Hint(result);
+                Clipboard.SetText(code);
+                copied = true;
             }
+            catch (Exception ex)
+            {
+                PlusLog.Warning("联机", "复制 IPv6 回执码失败：" + ex.Message);
+            }
+
+            ModMain.MyMsgBox(
+                "房间已创建。把下面的回执码发给好友，好友加入后会直接建立直连。\n\n" + code +
+                (copied ? "\n\n回执码已复制到剪贴板。" : "\n\n剪贴板不可用，请手动复制上面的回执码。"),
+                "IPv6 直连 · 创建房间", "好");
             _owner.Refresh();
             return Task.CompletedTask;
         }
 
-        internal Task JoinPlusLinkAsync()
+        internal async Task JoinPlusLinkAsync()
         {
             PlusKernel kernel = PlusKernel.Current;
             if (!kernel.Initialized)
             {
                 ModMain.Hint("PCL_Plus 业务内核尚未就绪。");
-                return Task.CompletedTask;
+                return;
             }
             if (kernel.PlusLink.Role != PlusLinkRole.None)
             {
-                ModMain.Hint("Plus 联机已经在运行，请先停止当前房间。");
-                return Task.CompletedTask;
+                ModMain.Hint("IPv6 直连已经在运行，请先停止当前房间。");
+                return;
             }
 
-            string invite = ModMain.MyMsgBoxInput("填写房主邀请码", "粘贴房主发来的 BSK- 开头的邀请码。", "");
-            if (string.IsNullOrWhiteSpace(invite)) return Task.CompletedTask;
-            if (!kernel.JoinPlusLink(invite.Trim(), out string message))
+            string lastCode = "";
+            while (!_disposed)
             {
-                ModMain.Hint(message);
-                _owner.Refresh();
-                return Task.CompletedTask;
-            }
+                string entered = ModMain.MyMsgBoxInput(
+                    "加入 IPv6 直连房间",
+                    "填写房主发来的 D- 回执码。",
+                    lastCode,
+                    new Collection<Validate>
+                    {
+                        new ValidateNullOrWhiteSpace(),
+                        new ValidateFunc(value => InviteCodeCodec.TryDecode(
+                            PlusLinkCoordinator.NormalizeDisplayCode(value?.Trim()), out _, out _)
+                            ? "" : "回执码格式不正确，请检查后重试。")
+                    },
+                    "回执码形如 D-XXXX-…",
+                    "加入", "取消");
+                if (string.IsNullOrWhiteSpace(entered)) return;
+                lastCode = entered.Trim();
 
-            string ack = kernel.PlusLink.AckCode ?? "";
-            try { Clipboard.SetText(ack); } catch { }
-            ModMain.MyMsgBox(
-                "已发起连接，回执码已复制到剪贴板。把它发给房主：\n\n" + ack +
-                "\n\n房主确认后，在游戏的多人游戏里直接连接 127.0.0.1:" + kernel.PlusLink.ProxyPort + "。",
-                "Plus 联机 · 加入房间", "好");
-            _owner.Refresh();
-            return Task.CompletedTask;
+                if (!kernel.JoinPlusLink(lastCode, out string message))
+                {
+                    ModMain.Hint(message);
+                    continue;
+                }
+
+                if (await WaitConnectedAsync(12000).ConfigureAwait(true))
+                {
+                    ModMain.MyMsgBox(
+                        "已连接房主。进入游戏的多人游戏后，直接连接 127.0.0.1:" + kernel.PlusLink.ProxyPort + "。",
+                        "IPv6 直连 · 已连接", "好");
+                    _owner.Refresh();
+                    return;
+                }
+
+                kernel.StopPlusLink();
+                ModMain.Hint("连接超时，请确认房主的回执码仍然有效后重试。");
+            }
+        }
+
+        private static async Task<bool> WaitConnectedAsync(int timeoutMs)
+        {
+            for (int waited = 0; waited < timeoutMs; waited += 250)
+            {
+                if (PlusKernel.Current.PlusLink.IsConnected) return true;
+                await Task.Delay(250).ConfigureAwait(true);
+            }
+            return PlusKernel.Current.PlusLink.IsConnected;
         }
 
         private bool EnterTerracotta()

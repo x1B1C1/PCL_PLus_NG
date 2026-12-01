@@ -214,7 +214,6 @@ public partial class GlassLauncherView : UserControl, IDisposable
     public GlassLauncherView()
     {
         InitializeComponent();
-        ApplyLanguage();
 #if !OFFICIAL_RELEASE
         DevelopmentBaseline.Text = "基线版本 " + global::PCL.ModBase.ReleaseBaselineVersion;
         var stamp = typeof(GlassLauncherView).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
@@ -774,11 +773,12 @@ public partial class GlassLauncherView : UserControl, IDisposable
     private FrameworkElement SidebarRow(GlassSidebarItem item)
     {
         bool prominent = item.IsProminent;
+        bool hasDetail = !string.IsNullOrWhiteSpace(item.Detail);
         var button = new Button
         {
             Style = (Style)Resources["GlassButton"],
-            Height = prominent ? 38 : 33,
-            MinHeight = prominent ? 38 : 33,
+            Height = hasDetail ? 46 : prominent ? 38 : 33,
+            MinHeight = hasDetail ? 46 : prominent ? 38 : 33,
             Padding = new Thickness(11, 4, 11, 4),
             BorderThickness = new Thickness(0),
             Background = prominent ? Brushes.White : Brushes.Transparent,
@@ -804,7 +804,27 @@ public partial class GlassLauncherView : UserControl, IDisposable
         if (prominent) label.Foreground = Brushes.Black;
         else if (item.IsCommand) label.SetResourceReference(TextBlock.ForegroundProperty, "GlassSecondaryTextBrush");
         else if (item.IsSelected) label.SetResourceReference(TextBlock.ForegroundProperty, "GlassAccentBrush");
-        contents.Children.Add(label);
+        if (hasDetail)
+        {
+            var detail = new TextBlock
+            {
+                Text = item.Detail,
+                FontSize = 10,
+                FontFamily = new FontFamily("Consolas"),
+                Margin = new Thickness(0, 1, 0, 0),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                ToolTip = item.Detail,
+            };
+            detail.SetResourceReference(TextBlock.ForegroundProperty, "GlassSecondaryTextBrush");
+            var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            texts.Children.Add(label);
+            texts.Children.Add(detail);
+            contents.Children.Add(texts);
+        }
+        else
+        {
+            contents.Children.Add(label);
+        }
         button.Content = contents;
         button.Click += (_, _) => item.Invoked?.Invoke();
         if (item.ContextRequested is { } context)
@@ -1103,38 +1123,20 @@ public partial class GlassLauncherView : UserControl, IDisposable
 
     private static string NavigationTitle(int page) => page switch
     {
-        0 => PCL.Lang.Text("Page.Home", "主页"),
-        1 => PCL.Lang.Text("Page.Resources", "资源中心"),
-        2 => PCL.Lang.Text("Page.Link", "联机"),
-        3 => PCL.Lang.Text("Page.Settings", "设置"),
-        4 => PCL.Lang.Text("Page.More", "更多"),
-        5 => PCL.Lang.Text("Page.InstanceSelect", "选择实例"),
-        6 => PCL.Lang.Text("Page.Tasks", "任务管理"),
-        7 => PCL.Lang.Text("Page.Instances", "实例管理"),
-        8 => PCL.Lang.Text("Page.ResourceDetail", "资源详情"),
-        9 => PCL.Lang.Text("Page.HelpDetail", "帮助详情"),
-        10 => PCL.Lang.Text("Page.Favorites", "收藏"),
-        _ => PCL.Lang.Text("Page.Options", "页面选项"),
+        0 => "主页",
+        1 => "资源中心",
+        2 => "联机",
+        3 => "设置",
+        4 => "更多",
+        5 => "选择实例",
+        6 => "任务管理",
+        7 => "实例管理",
+        8 => "资源详情",
+        9 => "帮助详情",
+        10 => "收藏",
+        _ => "页面选项",
     };
 
-    /// <summary>按当前语言刷新导航栏文案；语言切换后由设置页调用。</summary>
-    internal void ApplyLanguage()
-    {
-        SetNav(NavLaunch, NavLaunchText, "Nav.Launch", "启动");
-        SetNav(NavDownload, NavDownloadText, "Nav.Download", "下载");
-        SetNav(NavFavorites, NavFavoritesText, "Nav.Favorites", "收藏");
-        SetNav(NavLink, NavLinkText, "Nav.Link", "联机");
-        SetNav(NavSettings, NavSettingsText, "Nav.Settings", "设置");
-        SetNav(NavOther, NavOtherText, "Nav.More", "更多");
-    }
-
-    private static void SetNav(Button button, TextBlock label, string key, string fallback)
-    {
-        string text = PCL.Lang.Text(key, fallback);
-        label.Text = text;
-        button.ToolTip = text;
-        AutomationProperties.SetName(button, text);
-    }
     private double Radius(string resource) => ((CornerRadius)Resources[resource]).TopLeft;
     private bool ShouldSnapMotion => _state.ReduceMotion || !IsLoaded || _keyboardInteraction;
     internal bool AnimateInnerPageChanges => !ShouldSnapMotion;

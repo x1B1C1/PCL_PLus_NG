@@ -34,7 +34,7 @@ internal static class AboutContent
         "CurseForge 第三方 API 申请已获批。\n本版已接入正式 API Key。",
     ];
     internal static readonly Link[] ProjectLinks = [
-        new("项目仓库", "https://github.com/x1B1C1/PCL_Plus"),
+        new("项目仓库", ModBase.LauncherRepositoryUrl),
         new("PCL 原作仓库", "https://github.com/Meloong-Git/PCL"),
     ];
 

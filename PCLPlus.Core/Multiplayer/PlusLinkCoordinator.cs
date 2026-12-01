@@ -29,6 +29,10 @@ public sealed class PlusLinkCoordinator : IDisposable
 
     public PlusLinkRole Role { get; private set; }
     public string? InviteCode => _host?.InviteCode;
+    /// <summary>对外的 D- 回执码：去掉协议前缀，便于在界面上展示与复制。</summary>
+    public string? DisplayCode => InviteCode is { Length: > 6 } code
+        ? "D-" + code[PlusLink.InviteCodeCodec.HostPrefix.Length..]
+        : InviteCode;
     public string? AckCode => _guest?.AckCode;
     public int ProxyPort => _guest?.LocalProxyPort ?? 0;
     public bool IsConnected => _guest?.IsConnected == true;
@@ -84,6 +88,7 @@ public sealed class PlusLinkCoordinator : IDisposable
         lock (_sync)
         {
             StopCore();
+            inviteCode = NormalizeDisplayCode(inviteCode);
             if (!PlusLink.InviteCodeCodec.TryDecode(inviteCode, out var payload, out var error))
             {
                 message = error;
@@ -91,7 +96,7 @@ public sealed class PlusLinkCoordinator : IDisposable
             }
             if (payload.Kind != PlusLink.InviteKind.HostInvite || payload.Secret is null)
             {
-                message = "请填写房主生成的 BSK- 邀请码，而不是回执码。";
+                message = "请填写房主生成的 D- 回执码，而不是好友回执。";
                 return false;
             }
             if (!TryParseIpv6(publicIpv6, out var address, out message)) return false;
@@ -100,8 +105,8 @@ public sealed class PlusLinkCoordinator : IDisposable
                 _guest = PlusLink.Ipv6GuestSession.Start(address, payload);
                 _guest.StateChanged += RaiseChanged;
                 Role = PlusLinkRole.Guest;
-                message = $"已发起连接。把回执码发给房主：{_guest.AckCode}；连接成功后可在游戏里用 127.0.0.1:{_guest.LocalProxyPort} 加入。";
-                PlusLog.Info("联机", "Plus 联机房客已启动，等待房主确认回执码。");
+                message = "已发起连接，正在与房主建立直连…";
+                PlusLog.Info("联机", "Plus 联机房客已启动，回执码控制包已自动发送。");
                 RaiseChanged();
                 return true;
             }
@@ -149,6 +154,14 @@ public sealed class PlusLinkCoordinator : IDisposable
             _guest = null;
         }
         Role = PlusLinkRole.None;
+    }
+
+    public static string NormalizeDisplayCode(string code)
+    {
+        code = (code ?? "").Trim();
+        return code.StartsWith("D-", StringComparison.OrdinalIgnoreCase)
+            ? PlusLink.InviteCodeCodec.HostPrefix + code[2..]
+            : code;
     }
 
     private static bool TryParseIpv6(string text, out IPAddress address, out string message)

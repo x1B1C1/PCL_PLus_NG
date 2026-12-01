@@ -45,11 +45,13 @@ internal static class UiLayoutPluginManager
     /// <summary>布局切换后触发，供设置页刷新显示。</summary>
     internal static event EventHandler? LayoutChanged;
 
-    /// <summary>取布局的显示名（走 <see cref="Lang"/>）。</summary>
+    /// <summary>取布局的显示名。</summary>
     internal static string NameOf(string layoutId)
     {
         var branch = Branches.FirstOrDefault(item => string.Equals(item.Id, layoutId, StringComparison.OrdinalIgnoreCase));
-        return Lang.Text(branch?.NameKey ?? "Layout.Name.PclOriginal");
+        return string.Equals(branch?.Id, LivingForkLayoutId, StringComparison.OrdinalIgnoreCase)
+            ? "Living Fork 布局"
+            : "原版导航";
     }
 
     /// <summary>
@@ -60,7 +62,7 @@ internal static class UiLayoutPluginManager
     {
         if (!Branches.Any(branch => string.Equals(branch.Id, layoutId, StringComparison.OrdinalIgnoreCase)))
         {
-            ModMain.Hint(Lang.Text("Layout.Switch.Failed", layoutId), ModMain.HintType.Red);
+            ModMain.Hint($"未知的布局：{layoutId}", ModMain.HintType.Red);
             return false;
         }
 
@@ -69,10 +71,10 @@ internal static class UiLayoutPluginManager
         if (!LayoutSettings.SkipLayoutWarning)
         {
             var answer = ModMain.MyMsgBox(
-                Lang.Text("Layout.Switch.Body"),
-                Lang.Text("Layout.Switch.Title"),
-                Lang.Text("Layout.Switch.Continue"),
-                Lang.Text("Layout.Switch.Cancel"),
+                $"切换后将以「{NameOf(layoutId)}」重新加载主界面。布局切换不会改动实例、账号与下载任务。",
+                "切换界面布局",
+                "继续切换",
+                "取消",
                 IsWarn: true);
             if (answer != 1) return false;
         }
@@ -89,7 +91,7 @@ internal static class UiLayoutPluginManager
             ApplyCore(window, layoutId);
             LayoutSettings.ActiveLayoutId = layoutId;
             LayoutChanged?.Invoke(null, EventArgs.Empty);
-            ModMain.Hint(Lang.Text("Layout.Switch.Success", NameOf(layoutId)), ModMain.HintType.Green);
+            ModMain.Hint($"已切换到「{NameOf(layoutId)}」布局。", ModMain.HintType.Green);
             return true;
         }
         catch (Exception error)
@@ -104,7 +106,7 @@ internal static class UiLayoutPluginManager
             {
                 Logger.Error(rollbackError, $"回滚布局失败：{previous}");
             }
-            ModMain.Hint(Lang.Text("Layout.Switch.Failed", error.Message), ModMain.HintType.Red);
+            ModMain.Hint($"切换布局失败：{error.Message}", ModMain.HintType.Red);
             return false;
         }
     }

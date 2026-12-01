@@ -44,6 +44,8 @@ public sealed class GlassLauncherViewState
 public sealed class GlassSidebarItem
 {
     public string Label { get; init; } = string.Empty;
+    /// <summary>可选的第二行小字，例如 IPv6 房间的 D- 回执码。</summary>
+    public string Detail { get; init; }
     public string ToolTip { get; init; }
     public string IconData { get; init; }
     public ImageSource Image { get; init; }

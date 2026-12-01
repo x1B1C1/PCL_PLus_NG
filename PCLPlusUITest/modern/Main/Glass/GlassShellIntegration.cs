@@ -567,7 +567,7 @@ internal sealed partial class GlassShellIntegration : IDisposable {
             Array.Empty<GlassSidebarItem>();
         var sidebarInstance = instance ? LauncherInstanceContext.Instance : null;
         string signature = route + ":" + string.Join("|", items.Select(item =>
-            item.Label + ":" + item.ToolTip + ":" + item.IsSelected + ":" + item.IsEnabled + ":" + item.IsHeader + ":" + item.Actions.Count));
+            item.Label + ":" + item.Detail + ":" + item.ToolTip + ":" + item.IsSelected + ":" + item.IsEnabled + ":" + item.IsHeader + ":" + item.Actions.Count));
         if (ReferenceEquals(_sidebarInstance, sidebarInstance) && signature == _navigationSignature) return;
         _sidebarInstance = sidebarInstance;
         _navigationSignature = signature;
