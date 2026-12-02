@@ -60,8 +60,8 @@ public sealed class PagePlusSettings : GlassWorkspacePage
         GlassSettingRowStack group = GlassSettingRows.Group(_sections, "内核信息");
         _version.FontSize = 13;
         _version.VerticalAlignment = VerticalAlignment.Center;
-        GlassSettingRows.Row(group, "PCL_Plus 内核版本",
-            "业务内核随启动器一同发布，界面层保持独立。", _version);
+        GlassSettingRows.Row(group, "LF 内核版本",
+            "随 Living Fork 内核版本同步；界面壳与内核独立迭代。", _version);
 
         var open = GlassDialogControls.Button("打开目录");
         open.VerticalAlignment = VerticalAlignment.Center;
@@ -101,7 +101,7 @@ public sealed class PagePlusSettings : GlassWorkspacePage
                 return;
             }
             _verbose.IsChecked = kernel.Settings.GetBool(PlusSettingKeys.VerboseLog);
-            _version.Text = typeof(PlusKernel).Assembly.GetName().Version?.ToString() ?? "未知";
+            _version.Text = ModBase.LfKernelVersion;
         }
         catch (Exception error) {
             PCLPlus.Core.Diagnostics.PlusLog.Warning("设置页", "刷新 Plus 设置页失败：" + error.Message);

@@ -1,24 +1,24 @@
 using System.Diagnostics;
+using System.IO;
 using System.IO.Compression;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Windows;
 
 namespace PCLPlus.Bootstrap;
 
 /// <summary>
 /// PCL_Plus 自修复启动桩。
 /// 根目录只保留本 exe，主程序与依赖放在同目录的 .pcl_cache 中。
-/// 全部文件校验通过时静默启动；缺失或损坏时才弹出控制台串行补全。
+/// 全部文件校验通过时直接启动；缺失或损坏时才在窗口里串行补全。
 /// </summary>
 internal static class Program
 {
     private const string CacheFolderName = ".pcl_cache";
     private const string PayloadResource = "payload.zip";
     private const string ManifestResource = "payload.manifest.json";
-    private const int FileAttributeHidden = 0x2;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -28,60 +28,94 @@ internal static class Program
     private static string _root = string.Empty;
     private static string _cache = string.Empty;
     private static string _logPath = string.Empty;
+    private static BootstrapWindow _window = null!;
+    private static volatile bool _closed;
 
     [STAThread]
     private static int Main(string[] args)
     {
-        try
+        Application app = new()
         {
-            return Run(args);
-        }
-        catch (Exception ex)
+            ShutdownMode = ShutdownMode.OnExplicitShutdown
+        };
+
+        _window = new BootstrapWindow();
+        app.MainWindow = _window;
+        _window.Closed += (_, _) => _closed = true;
+
+        _window.Loaded += async (_, _) =>
         {
-            Fatal("启动器初始化失败：" + ex.Message);
-            Log("FATAL " + ex);
-            return 1;
-        }
+            try
+            {
+                bool launched = await Task.Run(() => Run(args));
+                if (launched || _closed)
+                {
+                    _window.Close();
+                    app.Shutdown();
+                }
+            }
+            catch (BootstrapFailure failure)
+            {
+                ShowFailure(failure.Message);
+            }
+            catch (Exception ex)
+            {
+                Log("FATAL " + ex);
+                ShowFailure("启动器初始化失败：" + ex.Message);
+            }
+        };
+
+        _window.Show();
+        return app.Run();
     }
 
-    private static int Run(string[] args)
+    private static bool Run(string[] args)
     {
         _root = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         _cache = Path.Combine(_root, CacheFolderName);
         _logPath = Path.Combine(Path.GetTempPath(), "PCL_Plus_Bootstrap.log");
 
+        Ui(window =>
+        {
+            window.SetStatus("正在校验启动器组件…");
+            window.SetDetail("目标目录：./" + CacheFolderName + "/");
+            window.SetProgress(0);
+        });
+
         Directory.CreateDirectory(_cache);
         EnsureHidden(_cache);
 
-        PayloadManifest? manifest = LoadManifest();
-        if (manifest == null || manifest.Files.Count == 0)
+        PayloadManifest manifest = LoadManifest()
+            ?? throw new BootstrapFailure("启动器组件清单缺失，请重新下载完整的 PCL_Plus 压缩包。");
+        if (manifest.Files.Count == 0)
         {
-            Fatal("启动器组件清单缺失，请重新下载完整的 PCL_Plus 压缩包。");
-            return 2;
+            throw new BootstrapFailure("启动器组件清单为空，请重新下载完整的 PCL_Plus 压缩包。");
         }
 
-        // 在线更新会把 .pcl_cache 里的主程序换成更高版本；此时不能再用旧载荷把它覆盖回去。
         if (!ShouldSkipForNewerVersion(manifest))
         {
             List<PayloadFile> broken = manifest.Files.Where(file => !IsIntact(file)).ToList();
             if (broken.Count > 0)
             {
-                if (!Repair(manifest, broken))
-                {
-                    return 3;
-                }
+                Repair(manifest, broken);
             }
         }
 
         string entry = Path.Combine(_cache, Normalize(manifest.Entry));
         if (!File.Exists(entry))
         {
-            Fatal("主程序不存在，无法启动。请重新下载完整的 PCL_Plus 压缩包。");
-            return 4;
+            throw new BootstrapFailure("主程序不存在，无法启动。请重新下载完整的 PCL_Plus 压缩包。");
         }
 
+        Ui(window =>
+        {
+            window.SetStatus("组件完整，正在启动 PCL_Plus…");
+            window.SetDetail("启动参数：" + (args.Length == 0 ? "无" : string.Join(' ', args)));
+            window.SetProgress(100);
+        });
+
         Launch(entry, args);
-        return 0;
+        return true;
     }
 
     private static PayloadManifest? LoadManifest()
@@ -127,7 +161,8 @@ internal static class Program
         return false;
     }
 
-    private static bool IsIntact(PayloadFile file)    {
+    private static bool IsIntact(PayloadFile file)
+    {
         string path = Path.Combine(_cache, Normalize(file.Path));
         if (!File.Exists(path))
         {
@@ -153,123 +188,105 @@ internal static class Program
         }
     }
 
-    private static bool Repair(PayloadManifest manifest, List<PayloadFile> broken)
+    private static void Repair(PayloadManifest manifest, List<PayloadFile> broken)
     {
-        AllocConsole();
-        Console.Title = "PCL_Plus 自修复";
-        Console.OutputEncoding = Encoding.UTF8;
-
-        Console.WriteLine("[BOOTSTRAPPER] 检测到主程序组件缺失或损坏");
-        Console.WriteLine("[SELF-HEAL] 进入文件补全模式，目标目录：./" + CacheFolderName + "/");
-        Console.WriteLine();
-
-        try
+        Ui(window =>
         {
-            using Stream? payload = Assembly.GetExecutingAssembly().GetManifestResourceStream(PayloadResource);
-            if (payload == null)
+            window.SetStatus("[BOOTSTRAPPER] 检测到主程序组件缺失或损坏");
+            window.SetDetail("[SELF-HEAL] 进入文件补全模式，目标目录：./" + CacheFolderName + "/");
+            window.SetProgress(0);
+        });
+
+        using Stream? payload = Assembly.GetExecutingAssembly().GetManifestResourceStream(PayloadResource);
+        if (payload == null)
+        {
+            throw new BootstrapFailure("启动器未内置组件载荷，请重新下载完整的 PCL_Plus 压缩包。");
+        }
+
+        using var archive = new ZipArchive(payload, ZipArchiveMode.Read);
+        int index = 0;
+
+        foreach (PayloadFile file in broken)
+        {
+            index++;
+            string relative = Normalize(file.Path);
+            string destination = Path.Combine(_cache, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            string temporary = destination + ".pcl_tmp";
+
+            Ui(window =>
             {
-                Console.WriteLine("[错误] 启动器未内置组件载荷，请重新下载完整的 PCL_Plus 压缩包。");
-                return WaitAndFail();
-            }
+                window.SetStatus("正在补全组件 " + index + " / " + broken.Count);
+                window.SetDetail("[SELF-HEAL] 写入 " + relative);
+                window.SetProgress((index - 1) * 100.0 / broken.Count);
+            });
 
-            using var archive = new ZipArchive(payload, ZipArchiveMode.Read);
-            int index = 0;
-
-            foreach (PayloadFile file in broken)
+            try
             {
-                index++;
-                string relative = Normalize(file.Path);
-                string destination = Path.Combine(_cache, relative);
-                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                string temporary = destination + ".pcl_tmp";
+                ZipArchiveEntry entry = archive.GetEntry(relative)
+                                        ?? archive.GetEntry(relative.Replace('/', '\\'))
+                                        ?? throw new BootstrapFailure("载荷中缺少 " + relative);
 
-                try
+                using (Stream source = entry.Open())
+                using (var target = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
                 {
-                    ZipArchiveEntry entry = archive.GetEntry(relative)
-                                            ?? archive.GetEntry(relative.Replace('/', '\\'))
-                                            ?? throw new InvalidDataException("载荷中缺少 " + relative);
-
-                    using (Stream source = entry.Open())
-                    using (var target = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
-                    {
-                        source.CopyTo(target, 81920);
-                        target.Flush(true);
-                    }
-
-                    string actual = Sha256File(temporary);
-                    if (!string.Equals(actual, file.Sha256, StringComparison.OrdinalIgnoreCase))
-                    {
-                        TryDelete(temporary);
-                        Console.WriteLine("[错误] " + relative + " 写入后哈希不匹配，已停止补全。");
-                        Log("HASH-MISMATCH " + relative);
-                        return WaitAndFail();
-                    }
-
-                    File.Move(temporary, destination, overwrite: true);
-                    Console.WriteLine("[" + index + "/" + broken.Count + "] 写入" + relative + " …… OK 哈希校验通过");
-                    Log("REPAIRED " + relative);
-
-                    Thread.Sleep(60);
+                    source.CopyTo(target, 81920);
+                    target.Flush(true);
                 }
-                catch (UnauthorizedAccessException)
+
+                string actual = Sha256File(temporary);
+                if (!string.Equals(actual, file.Sha256, StringComparison.OrdinalIgnoreCase))
                 {
                     TryDelete(temporary);
-                    PrintQuarantine(relative);
-                    return WaitAndFail();
+                    Log("HASH-MISMATCH " + relative);
+                    throw new BootstrapFailure(
+                        "文件 " + relative + " 写入后哈希不匹配，已停止补全。\n请重新下载完整的 PCL_Plus 压缩包。");
                 }
-                catch (IOException ex) when ((ex.HResult & 0xFFFF) is 5 or 32)
+
+                File.Move(temporary, destination, overwrite: true);
+                Log("REPAIRED " + relative);
+
+                Ui(window =>
                 {
-                    TryDelete(temporary);
-                    PrintQuarantine(relative);
-                    return WaitAndFail();
-                }
-                catch (IOException ex)
-                {
-                    TryDelete(temporary);
-                    Console.WriteLine("[错误] 写入 " + relative + " 失败：" + ex.Message);
-                    Log("IO-FAIL " + relative + " " + ex.Message);
-                    return WaitAndFail();
-                }
+                    window.SetDetail("[" + index + "/" + broken.Count + "] 写入" + relative + " …… OK 哈希校验通过");
+                    window.SetProgress(index * 100.0 / broken.Count);
+                });
+
+                Thread.Sleep(60);
             }
+            catch (UnauthorizedAccessException)
+            {
+                TryDelete(temporary);
+                Log("QUARANTINE " + relative);
+                throw new BootstrapFailure(QuarantineMessage(relative));
+            }
+            catch (IOException ex) when ((ex.HResult & 0xFFFF) is 5 or 32)
+            {
+                TryDelete(temporary);
+                Log("QUARANTINE " + relative);
+                throw new BootstrapFailure(QuarantineMessage(relative));
+            }
+            catch (IOException ex)
+            {
+                TryDelete(temporary);
+                Log("IO-FAIL " + relative + " " + ex.Message);
+                throw new BootstrapFailure("写入 " + relative + " 失败：" + ex.Message);
+            }
+        }
 
-            EnsureHidden(_cache);
-            Console.WriteLine();
-            Console.WriteLine("组件补全完成，正在启动 PCL_Plus……");
-            Thread.Sleep(300);
-            FreeConsole();
-            return true;
-        }
-        catch (Exception ex)
+        EnsureHidden(_cache);
+        Ui(window =>
         {
-            Console.WriteLine("[错误] 自修复失败：" + ex.Message);
-            Log("REPAIR-FATAL " + ex);
-            return WaitAndFail();
-        }
+            window.SetStatus("组件补全完成");
+            window.SetDetail("所有文件均通过 SHA256 校验，正在启动 PCL_Plus…");
+            window.SetProgress(100);
+        });
+        Thread.Sleep(250);
     }
 
-    private static bool WaitAndFail()
-    {
-        Console.WriteLine();
-        Console.WriteLine("按任意键退出……");
-        try
-        {
-            Console.ReadKey(true);
-        }
-        catch (InvalidOperationException)
-        {
-            Thread.Sleep(3000);
-        }
-
-        FreeConsole();
-        return false;
-    }
-
-    private static void PrintQuarantine(string relative)
-    {
-        Console.WriteLine("[警告] 文件 " + relative + " 访问被拒绝，疑似被安全软件隔离。");
-        Console.WriteLine("[提示] 请将本整个文件夹添加至安全软件信任列表后再次启动。");
-        Log("QUARANTINE " + relative);
-    }
+    private static string QuarantineMessage(string relative) =>
+        "[警告] 文件 " + relative + " 访问被拒绝，疑似被安全软件隔离。\n" +
+        "[提示] 请将本整个文件夹添加至安全软件信任列表后再次启动。";
 
     private static void Launch(string entry, string[] args)
     {
@@ -287,14 +304,19 @@ internal static class Program
             startInfo.ArgumentList.Add(argument);
         }
 
-        if (Process.Start(startInfo) == null)
+        try
         {
-            Fatal("主程序启动失败，请检查安全软件是否拦截了 PCL_Plus。");
-            return;
+            if (Process.Start(startInfo) == null)
+            {
+                throw new BootstrapFailure("主程序启动失败，请检查安全软件是否拦截了 PCL_Plus。");
+            }
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 740)
+        {
+            throw new BootstrapFailure("主程序要求管理员权限。请右键启动桩，选择“以管理员身份运行”。");
         }
 
-        Log("LAUNCH " + entry + " " + string.Join(' ', args));
-    }
+        Log("LAUNCH " + entry + " " + string.Join(' ', args));    }
 
     private static void EnsureHidden(string path)
     {
@@ -334,6 +356,41 @@ internal static class Program
         }
     }
 
+    private static void Ui(Action<BootstrapWindow> update)
+    {
+        if (_closed)
+        {
+            return;
+        }
+
+        try
+        {
+            _window.Dispatcher.Invoke(() => update(_window));
+        }
+        catch (Exception ex)
+        {
+            Log("UI-FAIL " + ex.Message);
+        }
+    }
+
+    private static void ShowFailure(string message)
+    {
+        try
+        {
+            _window.Dispatcher.Invoke(() =>
+            {
+                _window.SetStatus("启动失败");
+                _window.SetDetail("请根据下方提示处理后重新启动。");
+                _window.SetProgress(0);
+                _window.ShowError(message);
+            });
+        }
+        catch (Exception ex)
+        {
+            Log("FAILURE-UI-FAIL " + ex.Message);
+        }
+    }
+
     private static void Log(string message)
     {
         try
@@ -348,40 +405,12 @@ internal static class Program
         }
     }
 
-    private static void Fatal(string message)
+    private sealed class BootstrapFailure : Exception
     {
-        Log("FATAL " + message);
-        try
+        public BootstrapFailure(string message) : base(message)
         {
-            if (GetConsoleWindow() != IntPtr.Zero)
-            {
-                Console.WriteLine("[错误] " + message);
-            }
-            else
-            {
-                MessageBoxW(IntPtr.Zero, message, "PCL_Plus 启动器", 0x00000010);
-            }
-        }
-        catch
-        {
-            // 最后的兜底：无 UI 时直接退出。
         }
     }
-
-    private static void AllocConsole()
-    {
-        if (!Kernel32.AllocConsole())
-        {
-            // 已有控制台或分配失败，继续使用现有输出。
-        }
-    }
-
-    private static void FreeConsole() => Kernel32.FreeConsole();
-
-    private static IntPtr GetConsoleWindow() => Kernel32.GetConsoleWindow();
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
 
     private sealed class PayloadManifest
     {
@@ -396,17 +425,5 @@ internal static class Program
         public string Path { get; set; } = string.Empty;
         public long Length { get; set; }
         public string Sha256 { get; set; } = string.Empty;
-    }
-
-    private static class Kernel32
-    {
-        [DllImport("kernel32.dll", SetLastError = true)]
-        public static extern bool AllocConsole();
-
-        [DllImport("kernel32.dll", SetLastError = true)]
-        public static extern bool FreeConsole();
-
-        [DllImport("kernel32.dll")]
-        public static extern IntPtr GetConsoleWindow();
     }
 }

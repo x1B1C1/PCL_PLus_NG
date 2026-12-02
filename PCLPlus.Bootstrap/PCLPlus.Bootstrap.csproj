@@ -16,12 +16,17 @@
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <UseWPF>true</UseWPF>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <StartupObject>PCLPlus.Bootstrap.Program</StartupObject>
   </PropertyGroup>
 
   <ItemGroup>
     <!-- payload.zip / payload.manifest.json 由 build-payload.ps1 生成，不提交仓库。 -->
     <EmbeddedResource Include="payload.zip" LogicalName="payload.zip" Condition="Exists('payload.zip')" />
     <EmbeddedResource Include="payload.manifest.json" LogicalName="payload.manifest.json" Condition="Exists('payload.manifest.json')" />
+    <Resource Include="Assets\logo.png" />
+    <Resource Include="Assets\app.ico" />
   </ItemGroup>
 
 </Project>

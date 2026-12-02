@@ -21,7 +21,7 @@ dotnet publish $mainProject -c $Configuration -r win-x64 --self-contained false 
 if ($LASTEXITCODE -ne 0) { throw "main publish failed: $LASTEXITCODE" }
 
 Get-ChildItem $staging -Recurse -File -Include *.pdb, *.log, *.xml | Remove-Item -Force -ErrorAction SilentlyContinue
-foreach ($name in @("PCL", "PCL_Plus 7.0Beta1.exe", "PCL_Plus 7.0Beta1.pdb")) {
+foreach ($name in @("PCL", "PCL_Plus 7.0Beta1.exe", "PCL_Plus 7.0Beta1.pdb", "PCL_Plus NG Dev.exe", "PCL_Plus NG Dev.pdb")) {
     $path = Join-Path $staging $name
     if (Test-Path $path) { Remove-Item $path -Recurse -Force }
 }
