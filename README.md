@@ -20,3 +20,8 @@ PCL_Plus 新一代独立底盘（NG）：壳与内核分离，独立仓库、独
 
 - PCL：https://github.com/Meloong-Git/PCL
 - PCL Living Fork：https://github.com/DDZmumo/PCL-Living-Fork
+## 版本规则
+
+- **NGR（稳定版）**：正式 Release，不勾选 pre-release，可标记 Latest。
+- **NGB（公开 Beta）**：持续发布，勾选 GitHub pre-release。
+- **定向内测**：同样勾选 pre-release，是否可见由 NG 的 OTA/清单逻辑控制，而不是依赖 GitHub 的 pre-release 勾选。
