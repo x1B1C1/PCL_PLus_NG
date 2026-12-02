@@ -6,9 +6,16 @@ using System.Windows.Media.Imaging;
 
 namespace PCLPlus.Bootstrap;
 
-/// <summary>PCL_Plus 风格的自修复启动窗口，替代原先的黑框控制台。</summary>
+/// <summary>PCL_Plus 启动器风格的自修复窗口。</summary>
 internal sealed class BootstrapWindow : Window
 {
+    private static readonly Brush BackgroundBrush = Brush("#15171B");
+    private static readonly Brush RailBrush = Brush("#1A1C20");
+    private static readonly Brush CardBrush = Brush("#202226");
+    private static readonly Brush TextBrush = Brush("#F2F3F5");
+    private static readonly Brush MutedBrush = Brush("#8E9299");
+    private static readonly Brush AccentBrush = Brush("#3B82F6");
+
     private readonly TextBlock _status = new();
     private readonly TextBlock _detail = new();
     private readonly ProgressBar _progress = new();
@@ -17,9 +24,9 @@ internal sealed class BootstrapWindow : Window
 
     public BootstrapWindow()
     {
-        Title = "PCL_Plus 启动器";
-        Width = 560;
-        Height = 330;
+        Title = "PCL_Plus NG Dev";
+        Width = 1040;
+        Height = 620;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
@@ -27,6 +34,7 @@ internal sealed class BootstrapWindow : Window
         ResizeMode = ResizeMode.NoResize;
         Topmost = true;
         ShowInTaskbar = true;
+
         try
         {
             Icon = BitmapFrame.Create(new Uri(
@@ -40,126 +48,26 @@ internal sealed class BootstrapWindow : Window
 
         Border shell = new()
         {
-            Background = new SolidColorBrush(Color.FromRgb(24, 26, 30)),
-            CornerRadius = new CornerRadius(14),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(38, 255, 255, 255)),
+            Background = BackgroundBrush,
+            CornerRadius = new CornerRadius(16),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(36, 255, 255, 255)),
             BorderThickness = new Thickness(1),
-            Padding = new Thickness(26, 22, 26, 22)
+            ClipToBounds = true
         };
 
-        Grid grid = new();
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Grid layout = new();
+        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(92) });
+        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-        Grid header = new() { Margin = new Thickness(0, 0, 0, 18) };
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Border rail = BuildRail();
+        Grid.SetColumn(rail, 0);
+        layout.Children.Add(rail);
 
-        Image logo = new()
-        {
-            Width = 56,
-            Height = 56,
-            Stretch = Stretch.UniformToFill,
-            Source = LoadLogo()
-        };
-        RenderOptions.SetBitmapScalingMode(logo, BitmapScalingMode.HighQuality);
+        Grid content = BuildContent();
+        Grid.SetColumn(content, 1);
+        layout.Children.Add(content);
 
-        StackPanel titles = new() { Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-        titles.Children.Add(new TextBlock
-        {
-            Text = "PCL_Plus",
-            FontSize = 24,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = new SolidColorBrush(Color.FromRgb(242, 243, 245))
-        });
-        titles.Children.Add(new TextBlock
-        {
-            Text = "自修复启动桩 · NG Dev",
-            FontSize = 11,
-            Margin = new Thickness(0, 4, 0, 0),
-            Foreground = new SolidColorBrush(Color.FromRgb(142, 146, 153))
-        });
-
-        Button close = new()
-        {
-            Content = "×",
-            Width = 30,
-            Height = 30,
-            FontSize = 18,
-            Background = Brushes.Transparent,
-            Foreground = new SolidColorBrush(Color.FromRgb(180, 184, 190)),
-            BorderThickness = new Thickness(0),
-            Cursor = Cursors.Hand,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Top
-        };
-        close.Click += (_, _) => Application.Current.Shutdown();
-
-        Grid.SetColumn(logo, 0);
-        Grid.SetColumn(titles, 1);
-        Grid.SetColumn(close, 2);
-        header.Children.Add(logo);
-        header.Children.Add(titles);
-        header.Children.Add(close);
-
-        _status.Text = "正在校验启动器组件…";
-        _status.FontSize = 14;
-        _status.Foreground = new SolidColorBrush(Color.FromRgb(224, 226, 230));
-        _status.Margin = new Thickness(0, 0, 0, 10);
-
-        _progress.Height = 6;
-        _progress.Minimum = 0;
-        _progress.Maximum = 100;
-        _progress.Value = 0;
-        _progress.Foreground = new SolidColorBrush(Color.FromRgb(59, 130, 246));
-        _progress.Background = new SolidColorBrush(Color.FromRgb(44, 47, 53));
-        _progress.BorderThickness = new Thickness(0);
-        _progress.Margin = new Thickness(0, 0, 0, 10);
-
-        _detail.Text = "正在读取内置组件清单…";
-        _detail.FontSize = 11;
-        _detail.TextWrapping = TextWrapping.Wrap;
-        _detail.Foreground = new SolidColorBrush(Color.FromRgb(142, 146, 153));
-
-        _error.FontSize = 13;
-        _error.Foreground = new SolidColorBrush(Color.FromRgb(248, 113, 113));
-        _error.TextWrapping = TextWrapping.Wrap;
-        _error.Margin = new Thickness(0, 14, 0, 0);
-        _error.Visibility = Visibility.Collapsed;
-
-        Button quit = new()
-        {
-            Content = "退出",
-            Width = 92,
-            Height = 34,
-            Margin = new Thickness(0, 16, 0, 0),
-            HorizontalAlignment = HorizontalAlignment.Right,
-            Background = new SolidColorBrush(Color.FromRgb(44, 47, 53)),
-            Foreground = new SolidColorBrush(Color.FromRgb(242, 243, 245)),
-            BorderThickness = new Thickness(0),
-            Cursor = Cursors.Hand,
-            Visibility = Visibility.Collapsed
-        };
-        quit.Click += (_, _) => Application.Current.Shutdown();
-        _actions.Children.Add(quit);
-
-        Grid.SetRow(header, 0);
-        Grid.SetRow(_status, 1);
-        Grid.SetRow(_progress, 2);
-        Grid.SetRow(_detail, 3);
-        grid.Children.Add(header);
-        grid.Children.Add(_status);
-        grid.Children.Add(_progress);
-        grid.Children.Add(_detail);
-
-        StackPanel body = new();
-        body.Children.Add(grid);
-        body.Children.Add(_error);
-        body.Children.Add(_actions);
-        shell.Child = body;
+        shell.Child = layout;
         Content = shell;
 
         MouseLeftButtonDown += (_, e) =>
@@ -180,6 +88,239 @@ internal sealed class BootstrapWindow : Window
         };
     }
 
+    private Border BuildRail()
+    {
+        StackPanel stack = new()
+        {
+            Margin = new Thickness(0, 18, 0, 16),
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+
+        Image logo = new()
+        {
+            Width = 40,
+            Height = 40,
+            Stretch = Stretch.UniformToFill,
+            Source = LoadLogo(),
+            Margin = new Thickness(0, 0, 0, 22)
+        };
+        RenderOptions.SetBitmapScalingMode(logo, BitmapScalingMode.HighQuality);
+        stack.Children.Add(logo);
+
+        stack.Children.Add(NavGlyph("\uE768", 16));
+        stack.Children.Add(NavGlyph("\uE896", 16));
+        stack.Children.Add(NavGlyph("\uEB51", 18));
+        stack.Children.Add(NavGlyph("\uE71B", 16));
+        stack.Children.Add(NavGlyph("\uE713", 16));
+        stack.Children.Add(NavGlyph("\uE712", 18));
+
+        Border avatar = new()
+        {
+            Width = 36,
+            Height = 36,
+            CornerRadius = new CornerRadius(8),
+            Background = Brush("#26282E"),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(30, 255, 255, 255)),
+            BorderThickness = new Thickness(1),
+            Margin = new Thickness(0, 0, 0, 6),
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Child = new TextBlock
+            {
+                Text = "NG",
+                FontSize = 11,
+                Foreground = MutedBrush,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            }
+        };
+
+        Grid railGrid = new();
+        railGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        railGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        railGrid.Children.Add(stack);
+        Grid.SetRow(avatar, 1);
+        railGrid.Children.Add(avatar);
+
+        return new Border
+        {
+            Background = RailBrush,
+            CornerRadius = new CornerRadius(16, 0, 0, 16),
+            Padding = new Thickness(0),
+            Child = railGrid
+        };
+    }
+
+    private Grid BuildContent()
+    {
+        Grid grid = new() { Margin = new Thickness(26, 18, 26, 20) };
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+
+        Grid header = new();
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        TextBlock title = new()
+        {
+            Text = "启动器",
+            FontSize = 28,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = TextBrush,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        header.Children.Add(title);
+
+        StackPanel controls = new()
+        {
+            Orientation = Orientation.Horizontal,
+            Background = Brush("#1E2024"),
+            VerticalAlignment = VerticalAlignment.Top
+        };
+        controls.Children.Add(WindowButton("\uE706", () => { }));
+        controls.Children.Add(WindowButton("\uE921", () => WindowState = WindowState.Minimized));
+        controls.Children.Add(WindowButton("\uE8BB", () => Application.Current.Shutdown()));
+        Grid.SetColumn(controls, 1);
+        header.Children.Add(controls);
+
+        Grid.SetRow(header, 0);
+        grid.Children.Add(header);
+
+        Border card = new()
+        {
+            Background = CardBrush,
+            CornerRadius = new CornerRadius(14),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(26, 255, 255, 255)),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(22, 20, 22, 20),
+            Margin = new Thickness(0, 20, 0, 0)
+        };
+
+        StackPanel body = new();
+        body.Children.Add(new TextBlock
+        {
+            Text = "启动日志",
+            FontSize = 18,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = TextBrush,
+            Margin = new Thickness(0, 0, 0, 16)
+        });
+
+        _status.Text = "正在校验启动器组件…";
+        _status.FontSize = 14;
+        _status.Foreground = TextBrush;
+        _status.Margin = new Thickness(0, 0, 0, 10);
+        body.Children.Add(_status);
+
+        _progress.Height = 6;
+        _progress.Minimum = 0;
+        _progress.Maximum = 100;
+        _progress.Value = 0;
+        _progress.Foreground = AccentBrush;
+        _progress.Background = Brush("#2C2F35");
+        _progress.BorderThickness = new Thickness(0);
+        _progress.Margin = new Thickness(0, 0, 0, 14);
+        body.Children.Add(_progress);
+
+        _detail.Text = "正在读取内置组件清单…";
+        _detail.FontSize = 11;
+        _detail.TextWrapping = TextWrapping.Wrap;
+        _detail.Foreground = MutedBrush;
+        _detail.Margin = new Thickness(0, 0, 0, 4);
+        body.Children.Add(_detail);
+
+        StackPanel info = new() { Margin = new Thickness(0, 18, 0, 0) };
+        info.Children.Add(InfoRow("启动桩", "PCL_Plus NG Dev · 自修复"));
+        info.Children.Add(InfoRow("缓存目录", ".pcl_cache（隐藏）"));
+        info.Children.Add(InfoRow("校验方式", "SHA256 逐文件校验"));
+        body.Children.Add(info);
+
+        _error.FontSize = 12;
+        _error.Foreground = Brush("#F87171");
+        _error.TextWrapping = TextWrapping.Wrap;
+        _error.Margin = new Thickness(0, 12, 0, 0);
+        _error.Visibility = Visibility.Collapsed;
+        body.Children.Add(_error);
+
+        Button quit = new()
+        {
+            Content = "退出",
+            Width = 88,
+            Height = 32,
+            Margin = new Thickness(0, 18, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Background = Brush("#2C2F35"),
+            Foreground = TextBrush,
+            BorderThickness = new Thickness(0),
+            Cursor = Cursors.Hand,
+            Visibility = Visibility.Collapsed
+        };
+        quit.Click += (_, _) => Application.Current.Shutdown();
+        _actions.Children.Add(quit);
+        body.Children.Add(_actions);
+
+        card.Child = body;
+        Grid.SetRow(card, 1);
+        grid.Children.Add(card);
+
+        return grid;
+    }
+
+    private static Button WindowButton(string text, Action action)
+    {
+        Button button = new()
+        {
+            Content = text,
+            Width = 42,
+            Height = 34,
+            FontSize = 14,
+            Background = Brushes.Transparent,
+            Foreground = Brush("#B4B8BE"),
+            BorderThickness = new Thickness(0),
+            Cursor = Cursors.Hand,
+            FontFamily = new FontFamily("Segoe MDL2 Assets")
+        };
+        button.Click += (_, _) => action();
+        return button;
+    }
+
+    private static TextBlock NavGlyph(string text, double size) => new()
+    {
+        Text = text,
+        FontSize = size,
+        Foreground = Brush("#6F747C"),
+        HorizontalAlignment = HorizontalAlignment.Center,
+        Margin = new Thickness(0, 12, 0, 12),
+        FontFamily = new FontFamily("Segoe MDL2 Assets")
+    };
+
+    private static Grid InfoRow(string label, string value)
+    {
+        Grid row = new() { Margin = new Thickness(0, 4, 0, 4) };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        TextBlock name = new()
+        {
+            Text = label,
+            FontSize = 11.5,
+            Foreground = MutedBrush,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        row.Children.Add(name);
+
+        TextBlock text = new()
+        {
+            Text = value,
+            FontSize = 11.5,
+            Foreground = Brush("#C9CCD2"),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        Grid.SetColumn(text, 1);
+        row.Children.Add(text);
+        return row;
+    }
+
     private static BitmapImage? LoadLogo()
     {
         try
@@ -196,6 +337,9 @@ internal sealed class BootstrapWindow : Window
         }
     }
 
+    private static SolidColorBrush Brush(string hex) =>
+        (SolidColorBrush)new BrushConverter().ConvertFromString(hex)!;
+
     public void SetStatus(string text) => _status.Text = text;
 
     public void SetDetail(string text) => _detail.Text = text;
@@ -206,8 +350,7 @@ internal sealed class BootstrapWindow : Window
     {
         _error.Text = message;
         _error.Visibility = Visibility.Visible;
-        Button? quit = _actions.Children.Count > 0 ? _actions.Children[0] as Button : null;
-        if (quit != null)
+        if (_actions.Children.Count > 0 && _actions.Children[0] is Button quit)
         {
             quit.Visibility = Visibility.Visible;
         }
