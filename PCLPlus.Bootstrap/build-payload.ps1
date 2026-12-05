@@ -1,4 +1,4 @@
-﻿param(
+param(
     [string]$Configuration = "Release",
     [string]$ProductName = "PCL_Plus NG Dev"
 )
@@ -54,7 +54,7 @@ Write-Host "== 4/4 publish bootstrap ==" -ForegroundColor Cyan
 if (Test-Path $dist) { Remove-Item $dist -Recurse -Force }
 New-Item -ItemType Directory -Path $dist -Force | Out-Null
 
-dotnet publish $bootstrapProject -c $Configuration -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o $dist
+dotnet publish $bootstrapProject -c $Configuration -r win-x64 --self-contained false -p:PublishSingleFile=true -o $dist
 if ($LASTEXITCODE -ne 0) { throw "bootstrap publish failed: $LASTEXITCODE" }
 
 $built = Join-Path $dist "PCL_Plus.Bootstrap.exe"
