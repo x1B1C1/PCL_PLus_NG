@@ -4,9 +4,10 @@ PCL_Plus 新一代独立底盘（NG）：壳与内核分离，独立仓库、独
 
 ## 当前状态
 
-- 样机：NG V1.0 Beta-1（内部 `7.01_Beta1-Demo`）
-- 壳版本：`7.6.0-dev.1`
-- 内核：PCL Living Fork，作为独立 MPL-2.0 载荷接入
+- 样机：PCL_Plus NG v1 Beta1（Beta 测试版，仍显示 Dev 水印）
+- 壳版本：`1.0.0-beta.1`（对外 `v1 Beta1`）
+- LF 内核：`1.6.0`，作为独立 MPL-2.0 载荷接入
+- 下载：https://github.com/x1B1C1/PCL_PLus_NG/releases/tag/v1.0.0-beta.1
 
 ## 许可
 
@@ -20,6 +21,7 @@ PCL_Plus 新一代独立底盘（NG）：壳与内核分离，独立仓库、独
 
 - PCL：https://github.com/Meloong-Git/PCL
 - PCL Living Fork：https://github.com/DDZmumo/PCL-Living-Fork
+
 ## 版本规则
 
 - **NGR（稳定版）**：正式 Release，不勾选 pre-release，可标记 Latest。
