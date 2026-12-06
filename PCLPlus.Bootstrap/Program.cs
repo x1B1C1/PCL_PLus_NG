@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO.Compression;
@@ -266,7 +266,7 @@ internal static class Program
             // 老控制台可能不支持 UTF-8，继续即可。
         }
 
-        Console.Title = "PCL_Plus NG Dev · 自修复启动桩";
+        Console.Title = "PCL_Plus NG v1 Beta1 · 自修复启动桩";
 
         TrySetConsoleSize();
         ClearConsole();
@@ -398,7 +398,7 @@ internal static class Program
         Console.WriteLine();
         Console.WriteLine("  ────────────────────────────────────────────────────────────");
         Console.ForegroundColor = ConsoleColor.White;
-        Console.WriteLine("   PCL_Plus NG Dev   ·   Self-Healing Launcher");
+        Console.WriteLine("   PCL_Plus NG v1 Beta1   ·   Self-Healing Launcher");
         Console.ForegroundColor = ConsoleColor.DarkCyan;
         Console.WriteLine("   .pcl_cache   /   SHA256   /   Serial Repair");
         Console.ForegroundColor = ConsoleColor.Cyan;
@@ -693,3 +693,4 @@ internal static class Program
         public static extern IntPtr GetConsoleWindow();
     }
 }
+

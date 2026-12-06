@@ -29,19 +29,19 @@ namespace PCL
 
         // 下列版本信息由更新器自动修改
         public const string LfKernelVersion = "1.6.0";
-        public const string ReleaseBaselineVersion = "7.6.0-dev.1";
+        public const string ReleaseBaselineVersion = "1.0.0-beta.1";
         public const bool ReleaseBaselineIsPrerelease = true;
-        public const string VersionBaseName = "7.6.0-dev.1";
-        public const string VersionInternal = "NG Dev Test";
+        public const string VersionBaseName = "1.0.0-beta.1";
+        public const string VersionInternal = "v1 Beta1";
         public const string LauncherDisplayName = PCLCS.Startup.LauncherWindowActivation.ModernCaption;
-        public const string LauncherTitle = LauncherDisplayName + " NG Dev";
+        public const string LauncherTitle = LauncherDisplayName + " NG v1 Beta1";
         public const string UpdateProductId = "pclplus-launcher";
-        public const string LauncherExecutableName = "PCL_Plus NG Dev.exe";
-        public const string LauncherRepository = "x1B1C1/PCL_Plus";
-        public const string LauncherRepositoryUrl = "https://github.com/x1B1C1/PCL_Plus/";
+        public const string LauncherExecutableName = "PCL_Plus NG v1 Beta1.exe";
+        public const string LauncherRepository = "x1B1C1/PCL_PLus_NG";
+        public const string LauncherRepositoryUrl = "https://github.com/x1B1C1/PCL_PLus_NG/";
         public const string LauncherIssuesUrl = LauncherRepositoryUrl + "issues";
         public const string LauncherReleasesUrl = LauncherRepositoryUrl + "releases";
-        public const string LauncherCnbRepository = "x1B1C1/PCL_Plus";
+        public const string LauncherCnbRepository = "x1B1C1/PCL_PLus_NG";
         public const string LauncherCnbUrl = "https://cnb.cool/" + LauncherCnbRepository;
         public const string CommitHash = ""; // Commit Hash，由 GitHub Workflow 自动替换
 #if RELEASE
