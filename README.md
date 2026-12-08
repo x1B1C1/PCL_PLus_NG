@@ -1,13 +1,11 @@
 # PCL_Plus NG
 
-PCL_Plus 新一代独立底盘（NG）：壳与内核分离，独立仓库、独立清单与 OTA。
+PCL_Plus 新一代独立底盘（NG）：
 
 ## 当前状态
 
-- 版本：PCL_Plus NG v1.0 Beta2（Beta 测试版，仍显示 Dev 水印）
-- 壳版本：`v1.0 Beta2`（水印与显示统一）
+- 版本：PCL_Plus NG v1.0 Beta2（Beta 测试版）
 - LF 内核：`1.6.2`，作为独立 MPL-2.0 载荷接入
-- 下载：https://github.com/x1B1C1/PCL_PLus_NG/releases/tag/v1.0-beta.2
 
 ## 仓库结构
 
