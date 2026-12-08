@@ -215,7 +215,8 @@ public partial class GlassLauncherView : UserControl, IDisposable
     {
         InitializeComponent();
 #if !OFFICIAL_RELEASE
-        DevelopmentBaseline.Text = "基线版本 " + global::PCL.ModBase.ReleaseBaselineVersion;
+        DevelopmentBaseline.Text = "基线版本 " + global::PCL.ModBase.VersionWatermark;
+        SplashVersion.Text = global::PCL.ModBase.VersionWatermark;
         var stamp = typeof(GlassLauncherView).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
             .FirstOrDefault(attribute => attribute.Key == "PCL.DevelopmentBuildUtc")?.Value;
         if (DateTimeOffset.TryParseExact(stamp, "yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture,
