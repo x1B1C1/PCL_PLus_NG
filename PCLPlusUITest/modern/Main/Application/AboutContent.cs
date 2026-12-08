@@ -11,7 +11,7 @@ internal static class AboutContent
     internal static readonly Credit[] Authors = [
         new("龙腾猫跃", "PCL 原作者", "/LivingPCL;component/Images/Heads/LTCat.jpg", new("支持原作者", "https://meloong.com/afd/a/LTCat")),
         new("HerobrineXia", "PCL 协力开发者", "/LivingPCL;component/Images/Heads/HerobrineXia.png", null),
-        new("DDZmumo", "PCL_Plus 维护者 · 功能与体验改进", "/LivingPCL;component/Images/Heads/DDZmumo.png", new("GitHub 主页", "https://github.com/DDZmumo")),
+        new("DDZmumo", "PCL Living Fork 维护者 · 上游界面与内核", "/LivingPCL;component/Images/Heads/DDZmumo.png", new("GitHub 主页", "https://github.com/DDZmumo")),
         new(ModBase.LauncherTitle, "当前版本：%VERSION%", "/LivingPCL;component/Images/Branding/LivingPCL-256.png", new("检查更新", null)),
     ];
 
