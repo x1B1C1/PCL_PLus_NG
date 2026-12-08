@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
+﻿<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
 <TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms><EnableWindowsTargeting>true</EnableWindowsTargeting><CETCompat>false</CETCompat>
 <OutputType>WinExe</OutputType><AssemblyName>LivingPCL</AssemblyName><RootNamespace>PCL</RootNamespace><StartupObject>PCL.LauncherEntryPoint</StartupObject>
 <EnableDefaultCompileItems>false</EnableDefaultCompileItems><EnableDefaultPageItems>false</EnableDefaultPageItems><EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition><EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
@@ -297,10 +297,11 @@
 </Target>
 <!-- PCL_Plus 发布产物命名：内部程序集仍为 LivingPCL，额外产出一份品牌化 EXE。 -->
 <Target Name="CopyBrandedArtifact" AfterTargets="Build">
-  <Delete Files="$(TargetDir)PCL_Plus NG Beta2.exe" />
-  <Copy SourceFiles="$(TargetDir)LivingPCL.exe" DestinationFiles="$(TargetDir)PCL_Plus NG Beta2.exe" SkipUnchangedFiles="false" />
-  <Message Importance="high" Text="品牌产物已生成：$(TargetDir)PCL_Plus NG Beta2.exe（源 $(TargetDir)LivingPCL.exe）" />
+  <Delete Files="$(TargetDir)PCL_Plus NG v1.0 Beta2.exe" />
+  <Copy SourceFiles="$(TargetDir)LivingPCL.exe" DestinationFiles="$(TargetDir)PCL_Plus NG v1.0 Beta2.exe" SkipUnchangedFiles="false" />
+  <Message Importance="high" Text="品牌产物已生成：$(TargetDir)PCL_Plus NG v1.0 Beta2.exe（源 $(TargetDir)LivingPCL.exe）" />
 </Target>
 </Project>
+
 
 

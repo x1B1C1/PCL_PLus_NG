@@ -456,7 +456,7 @@
                                     <TextBlock x:Name="SplashTitle" Text="PCL_Plus NG" FontFamily="{StaticResource GlassDisplayFont}" FontSize="26" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,22,0,0" Opacity="0" Foreground="{DynamicResource GlassTextBrush}">
                                         <TextBlock.RenderTransform><TranslateTransform x:Name="SplashTitleShift" Y="14" /></TextBlock.RenderTransform>
                                     </TextBlock>
-                                    <TextBlock x:Name="SplashVersion" Text="1.0-Beta(B).2" FontSize="12.5" Margin="0,4,0,0" HorizontalAlignment="Center" Foreground="{DynamicResource GlassSecondaryTextBrush}" />
+                                    <TextBlock x:Name="SplashVersion" Text="v1.0 Beta2" FontSize="12.5" Margin="0,4,0,0" HorizontalAlignment="Center" Foreground="{DynamicResource GlassSecondaryTextBrush}" />
                                     <glass:BlockCurveLoader x:Name="SplashLoader" Width="40" Height="40" Margin="0,22,0,0" Opacity="0" IsActive="False" Foreground="{DynamicResource GlassTextBrush}" />
                                     <TextBlock x:Name="SplashStage" FontSize="13" Margin="0,14,0,0" HorizontalAlignment="Center" Opacity="0" Foreground="{DynamicResource GlassSecondaryTextBrush}" />
                                 </StackPanel>

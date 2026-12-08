@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -32,13 +32,13 @@ namespace PCL
         public const string ReleaseBaselineVersion = "1.0.0-beta.2";
         public const bool ReleaseBaselineIsPrerelease = true;
         public const string VersionBaseName = "1.0.0-beta.2";
-        public const string VersionWatermark = "1.0-Beta(B).2";
-        public const string VersionLog = "1.0-Beta.2";
+        public const string VersionWatermark = "v1.0 Beta2";
+        public const string VersionLog = "v1.0 Beta2";
         public const string VersionInternal = VersionWatermark;
         public const string LauncherDisplayName = PCLCS.Startup.LauncherWindowActivation.ModernCaption;
-        public const string LauncherTitle = LauncherDisplayName + " NG Beta2";
+        public const string LauncherTitle = LauncherDisplayName + " NG v1.0 Beta2";
         public const string UpdateProductId = "pclplus-launcher";
-        public const string LauncherExecutableName = "PCL_Plus NG Beta2.exe";
+        public const string LauncherExecutableName = "PCL_Plus NG v1.0 Beta2.exe";
         public const string LauncherRepository = "x1B1C1/PCL_PLus_NG";
         public const string LauncherRepositoryUrl = "https://github.com/x1B1C1/PCL_PLus_NG/";
         public const string LauncherIssuesUrl = LauncherRepositoryUrl + "issues";
@@ -985,5 +985,6 @@ namespace PCL
 
     }
 }
+
 
 
