@@ -9,6 +9,22 @@ PCL_Plus 新一代独立底盘（NG）：壳与内核分离，独立仓库、独
 - LF 内核：`1.6.0`，作为独立 MPL-2.0 载荷接入
 - 下载：https://github.com/x1B1C1/PCL_PLus_NG/releases/tag/v1.0.0-beta.1
 
+## 与 PCL Living Fork 的关系
+
+- 界面壳基于 PCL Living Fork 1.6.0；同路径文件约 97.6% 与上游一致，差异集中在 `PCLPlus.Core`、启动桩、品牌资源与构建脚本。
+- 上游 `DDZmumo` 为 PCL Living Fork 维护者；本仓库由 `x1B1C1` 负责 NG 整合与发布。
+- 关于页已恢复 `DDZmumo` 的「PCL Living Fork 维护者」署名，避免与整合者身份混淆。
+
+## 常见问题
+
+### 为什么包里会有 `LivingPCL`？
+
+主程序程序集名必须保持 `LivingPCL`：OTA 自更新校验 `IsLivingExecutable` 依赖该名称，改名会导致更新被拒。对外显示名与产物名仍是 `PCL_Plus NG v1 Beta1`。
+
+### 为什么源码和上游这么像？
+
+NG 的定位就是「LF 原生壳 + PCL_Plus 业务内核」，壳部分尽量不改上游；差异主要集中在业务内核、启动桩、品牌和构建脚本。
+
 ## 许可
 
 - 本仓库 NG 自有代码：MIT，见 `LICENSE`。
