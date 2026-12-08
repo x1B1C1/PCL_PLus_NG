@@ -57,7 +57,11 @@ namespace PCL
             return true;
         }
         internal static UpdateSource PreferredUpdateSource()
-            => Settings.Get<int>("ToolLauncherUpdateSource") == (int)UpdateSource.GitHub ? UpdateSource.GitHub : UpdateSource.Cnb;
+        {
+            // NG 发行版目前只发布在 GitHub，避免继续探测不存在的 CNB 仓库。
+            if (ModBase.LauncherRepository.Contains("_NG", StringComparison.OrdinalIgnoreCase)) return UpdateSource.GitHub;
+            return Settings.Get<int>("ToolLauncherUpdateSource") == (int)UpdateSource.GitHub ? UpdateSource.GitHub : UpdateSource.Cnb;
+        }
         private static string UpdateSourceName(UpdateSource Source) => Source == UpdateSource.GitHub ? "GitHub" : "CNB";
 
         internal sealed class UpdateTransport
