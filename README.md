@@ -53,9 +53,12 @@ NG 的定位就是「LF 原生壳 + PCL_Plus 业务内核」，壳部分尽量�
 
 ## 许可
 
-- 本仓库 NG 自有代码：MIT，见 `LICENSE`。
-- PCL Living Fork 内核：MPL-2.0，仅覆盖其原创独立源码；继承的 PCL 代码仍受《PCL 分发有限许可》约束，不因本仓库的 MIT 声明而改变。
-- 未引入 PCL Lite：其许可证为 MIT + 传染性附加条款 + 地域限制，与本仓库 MIT-only 不兼容。
+- 本仓库 NG 自有代码：MIT，见 `LICENSE-MIT`。
+- PCL 衍生代码：受《PCL 分发有限许可》与《PCL 存储库合理使用指南》约束，见 `LICENSE`；本仓库不会将其重新许可为 MIT。
+- PCL Living Fork 内核：MPL-2.0，仅覆盖其原创独立源码；继承的 PCL 代码仍受《PCL 分发有限许可》约束。
+- 基岩版相关来源：PCL-Symbio-Edition（Apache-2.0，`LICENSE-APACHE`）与 BedrockLauncher（MIT，`LICENSE-BEDROCKLAUNCHER-MIT`）。
+- 陶瓦联机：运行期按需下载，不随包分发；Terracotta 为 AGPL-3.0（`LICENSE-AGPL-3.0`），依其例外条款不覆盖启动器。
+- 未引入 PCL Lite：其许可证为 MIT + 传染性附加条款 + 地域限制，与 NG 的 MIT 兼容分发不兼容；`LICENSE-PCL-LITE` 仅存档。
 
 详见 `NOTICE.md`。
 
