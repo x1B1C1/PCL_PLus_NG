@@ -28,7 +28,7 @@ namespace PCL
         #region 声明
 
         // 下列版本信息由更新器自动修改
-        public const string LfKernelVersion = "1.6.0";
+        public const string LfKernelVersion = "1.6.2";
         public const string ReleaseBaselineVersion = "1.0.0-beta.2";
         public const bool ReleaseBaselineIsPrerelease = true;
         public const string VersionBaseName = "1.0.0-beta.2";
@@ -983,4 +983,5 @@ namespace PCL
 
     }
 }
+
 
