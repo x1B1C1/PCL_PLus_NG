@@ -2511,6 +2511,19 @@ public partial class GlassLauncherView : UserControl, IDisposable
         MusicDockSurface.SizeChanged += OnMusicDockSizeChanged;
     }
 
+    private const double MusicDockMaxScale = 1.06;
+
+    internal double MusicDockReservedWidth
+    {
+        get
+        {
+            if (MusicDockSurface.Host.Content is not FrameworkElement bar || !double.IsFinite(bar.Width)) return 0;
+            Thickness padding = MusicDockSurface.Chrome.Padding;
+            Thickness border = MusicDockSurface.Chrome.BorderThickness;
+            return (bar.Width + bar.Margin.Left + bar.Margin.Right + padding.Left + padding.Right + border.Left + border.Right) * MusicDockMaxScale;
+        }
+    }
+
     /// <summary>Shows or hides the dock (it protrudes from the corner only while shown) and refreshes the window shape.</summary>
     public void SetMusicDockVisible(bool visible)
     {

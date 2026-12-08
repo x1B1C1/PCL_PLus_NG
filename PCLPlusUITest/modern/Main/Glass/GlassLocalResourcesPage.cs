@@ -4,12 +4,11 @@ using System;
 using System.Linq;
 using System.Threading;
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Shapes;
 using System.Windows.Threading;
 using MeloongCore;
 using PCLCS;
@@ -17,7 +16,6 @@ using PCLLF.Wpf.Glass;
 using PCLLF.Wpf.Motion;
 using Controller = PCLCS.ResourcePageController<PCL.ModMinecraft.McInstance, PCL.InstanceResourceEntry, PCL.InstanceResourceOnlineInfo>;
 using View = PCLCS.ResourcePageView<PCL.ModMinecraft.McInstance, PCL.InstanceResourceEntry, PCL.InstanceResourceOnlineInfo>;
-using Path = System.Windows.Shapes.Path;
 
 namespace PCL;
 
@@ -35,7 +33,7 @@ internal sealed class GlassLocalResourcesPage : ContentControl, IDisposable
     private readonly Button _retry;
     private readonly GlassSurface _loadStatus;
     private readonly Grid _body;
-    private readonly GlassSelectionDock _selection = new();
+    private readonly GlassSelectionDock _selection = new() { KeepSingleRow = true };
     private bool _active, _opened, _disposed;
     private GlassSchematicPreview? _schematicPreview;
     private double _previewReturnOffset;
@@ -70,7 +68,7 @@ internal sealed class GlassLocalResourcesPage : ContentControl, IDisposable
             Root = this, Viewport = Scroll,
             LabEmpty = _resources.Note("", 14), LabEmptyHint = _resources.Note("", 13), LabEmptyTitle = _resources.Text(""),
             LabOperation = _resources.Note("", 13), LabBackupStatus = _resources.Note("", 13), LabSelect = _selection.Status,
-            PanList = new StackPanel(), PanWorlds = new StackPanel(), PanScreenshots = new UniformGrid { Columns = 2 },
+            PanList = new StackPanel(), PanWorlds = new StackPanel(), PanScreenshots = new UniformGrid { Columns = 1 },
             TransSelect = _selection.Position, SaveLogo = ModBase.Logo.IconButtonSave, RestoreLogo = ModBase.Logo.IconButtonRefresh,
             FocusViewport = () => Scroll.Focus(), ScrollHome = Scroll.ScrollToTop
         };
@@ -84,8 +82,10 @@ internal sealed class GlassLocalResourcesPage : ContentControl, IDisposable
         view.CommitBackupSettings = () => _backupSettings?.Commit() ?? true;
 
         var commands = new StackPanel();
-        var controls = new WrapPanel();
+        var controls = new UniformGrid { Rows = 1, MaxWidth = 550, HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 10, 0, 0) };
         view.PanManageButtons = new Grid { Children = { controls } };
+        controls.SetBinding(WidthProperty, new Binding(nameof(ActualWidth)) { Source = view.PanManageButtons });
         view.ToolbarWrapsContent = true;
         view.BtnOpenFolder = Action("打开文件夹", () => _controller.OpenFolder());
         view.BtnImportFile = Action("从文件安装", () => _controller.ImportFiles());
@@ -95,38 +95,29 @@ internal sealed class GlassLocalResourcesPage : ContentControl, IDisposable
         if (kind != InstanceResourceKind.Saves) view.BtnBackupAll.Visibility = Visibility.Collapsed;
         // Opening the folder is the toolbar's primary action, as on the mod page.
         if (view.BtnOpenFolder.Element is Button openFolder) openFolder.Style = _resources.Style("GlassPresentationAccentButton");
-        foreach (var button in new[] { view.BtnOpenFolder, view.BtnImportFile, view.BtnDownload, view.BtnSelectAll, view.BtnBackupAll })
+        foreach (var (button, icon) in new[] {
+            (view.BtnOpenFolder, ModBase.Logo.IconButtonOpen),
+            (view.BtnImportFile, ResourceBrowserCatalog.InstallIcon),
+            (view.BtnDownload, ModBase.Logo.IconButtonArrowDown),
+            (view.BtnSelectAll, ModBase.Logo.IconButtonCheck),
+            (view.BtnBackupAll, ModBase.Logo.IconButtonSave)
+        })
         {
-            if (button.Element is Button command) GlassPageLayout.SizeToolbarAction(command);
+            GlassPageLayout.ConfigureResourceToolbarAction((Button)button.Element, icon);
             controls.Children.Add(button.Element);
         }
         if (kind == InstanceResourceKind.Schematics && instanceSource is null) {
             var manager = (Button)Action("投影管理", () => _window.PageChange(new FormMain.PageStackData {
                 Page = FormMain.PageType.Other, Additional = _controller.Owner
             }, FormMain.PageSubType.OtherSchematics)).Element;
-            GlassPageLayout.SizeToolbarAction(manager);
+            GlassPageLayout.ConfigureResourceToolbarAction(manager, ModBase.Logo.IconButtonList);
             controls.Children.Add(manager);
         }
-        // One toolbar card: the search field on top, its commands in a row underneath.
-        controls.Margin = new Thickness(0, 10, 0, 0);
-        var search = GlassPageLayout.SearchField();
-        var query = new TextBox { Style = _resources.Style("GlassPresentationSearchBox") };
-        var placeholder = _resources.Note("", 14);
-        placeholder.IsHitTestVisible = false;
-        placeholder.VerticalAlignment = VerticalAlignment.Center;
-        placeholder.TextWrapping = TextWrapping.NoWrap;
-        placeholder.Margin = new Thickness(35, 0, 32, 0);
-        var magnifier = new System.Windows.Shapes.Path { Data = Geometry.Parse("M7,2 A5,5 0 1 1 6.99,2 M11,11 L16,16"), Width = 14, Height = 14,
-            Stretch = Stretch.Uniform, StrokeThickness = 1.4, Margin = new Thickness(10, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
-        magnifier.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "GlassPresentationSecondary");
-        search.Children.Add(query);
-        search.Children.Add(magnifier);
-        search.Children.Add(placeholder);
-        GlassPageResources.BindTextPlaceholder(query, placeholder);
+        var query = new TextBox();
+        var search = new GlassSearchField(query, "", () => _controller?.SearchChanged());
         view.GetSearch = () => query.Text;
         view.SetSearch = value => query.Text = value;
-        view.SetSearchHint = value => { placeholder.Text = value; AutomationProperties.SetName(query, value); };
+        view.SetSearchHint = search.SetPlaceholder;
         view.SearchHasFocus = () => query.IsKeyboardFocusWithin;
         query.TextChanged += (_, _) => _controller?.SearchChanged();
         query.PreviewKeyDown += (sender, e) => _controller?.SearchKeyDown(sender, e);
@@ -146,10 +137,13 @@ internal sealed class GlassLocalResourcesPage : ContentControl, IDisposable
         operation.Children.Add(view.BtnCancel.Element);
         commands.Children.Add(operation);
         var toolbar = GlassPageResources.Card(commands, GlassPageLayout.CardRole.Toolbar);
+        toolbar.Padding = new Thickness(12, 10, 12, 10);
+        toolbar.Margin = new Thickness(0, 0, 0, 12);
         sections.Children.Add(toolbar);
 
         var listBody = new StackPanel();
-        var header = new Grid { Margin = new Thickness(4, 0, 4, 8) };
+        var header = new Grid { Margin = new Thickness(4, 0, 4, 3) };
+        GlassPageLayout.PreserveRowSize(header);
         header.ColumnDefinitions.Add(new ColumnDefinition());
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var filters = new WrapPanel();
@@ -174,12 +168,15 @@ internal sealed class GlassLocalResourcesPage : ContentControl, IDisposable
         sortHandle = sort;
         view.SortHeader = header;
         view.SortControl = sort.Element;
+        sort.Element.Margin = new Thickness(8, 0, 0, 0);
         Grid.SetColumn(sort.Element, 1);
         header.Children.Add(sort.Element);
         listBody.Children.Add(header);
         view.LabBackupStatus.Margin = new Thickness(16, 6, 16, 6);
+        view.LabBackupStatus.Visibility = Visibility.Collapsed;
         listBody.Children.Add(view.LabBackupStatus);
-        var lists = new StackPanel { Children = { view.PanList, view.PanWorlds, view.PanScreenshots, view.LabEmpty } };
+        var lists = new StackPanel { Margin = new Thickness(4, 0, 4, 0),
+            Children = { view.PanList, view.PanWorlds, view.PanScreenshots, view.LabEmpty } };
         view.PanResourceList = lists;
         view.LabEmpty.Name = "LabEmpty";
         view.LabEmpty.Margin = new Thickness(5, 2, 5, 8);
@@ -274,11 +271,15 @@ internal sealed class GlassLocalResourcesPage : ContentControl, IDisposable
         _active = true;
         _resources.ApplyPalette();
         Scroll.ScrollToTop();
+        // State changes that arrived while the page was away were ignored: show the loader's actual state again, so a
+        // read that finished in the meantime does not leave "正在读取游戏资源" over the list.
+        UpdateStatus();
         if (!loadData) return;
         _pendingOpen = Dispatcher.InvokeAsync(() => {
             if (!_active || _disposed) return;
             _opened = true;
             _controller.PageLoaded();
+            UpdateStatus();
         }, DispatcherPriority.Background);
     }
 
@@ -406,8 +407,9 @@ internal sealed class GlassLocalResourcesPage : ContentControl, IDisposable
     private void LoadVisibleArtwork(Panel rows)
     {
         if (!rows.IsVisible || !rows.IsArrangeValid || rows.Children.Count == 0 || !Scroll.IsAncestorOf(rows)) return;
-        double top = -rows.TranslatePoint(new Point(), Scroll).Y - 52;
-        double bottom = top + Scroll.ViewportHeight + 104;
+        const double preload = GlassPageLayout.CompactResourceRowHeight;
+        double top = -rows.TranslatePoint(new Point(), Scroll).Y - preload;
+        double bottom = top + Scroll.ViewportHeight + 2 * preload;
         int first = 0, last = rows.Children.Count;
         while (first < last)
         {
@@ -435,7 +437,7 @@ internal sealed class GlassLocalResourcesPage : ContentControl, IDisposable
 
     private ResourcePageFilter Filter(string text, int index)
     {
-        var button = new RadioButton { Content = text, Style = _resources.Style("GlassResourceFilter") };
+        var button = new RadioButton { Content = text, Style = _resources.Style("GlassLocalResourceFilter") };
         button.Click += (_, _) => _controller.FilterChanged(index);
         return new ResourcePageFilter(button, index, () => button.IsChecked == true, value => button.IsChecked = value,
             value => button.Content = value);
@@ -466,6 +468,7 @@ internal sealed class GlassLocalResourcesPage : ContentControl, IDisposable
             // Same list card as the mod page.
             var plate = GlassPageResources.Card(body, showHeader ? GlassPageLayout.CardRole.Expander : GlassPageLayout.CardRole.SettingsSection,
                 GlassPageLayout.Mode.Settings);
+            if (!showHeader) plate.SetResourceReference(Border.PaddingProperty, "GlassLocalResourceListPadding");
             Element = plate;
         }
         public void InitializeHeader() { }

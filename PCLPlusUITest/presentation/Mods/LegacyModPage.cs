@@ -35,29 +35,68 @@ public sealed partial class LegacyModPage<TMod,TProject,TVersion,TItem,TInstance
     }
     private LocalResourceSortOrder sortOrder;
     private List<TMod>? searchResult;
+    public int PageSize { get; private set; } = 30;
+    private IReadOnlyList<TMod> filteredMods = [];
+    private int pageIndex;
+    private int PageCount => Math.Max(1, (filteredMods.Count + PageSize - 1) / PageSize);
+    public event Action<int, int>? PageChanged;
     private const string EmptyTitleDefault = "尚未安装 Mod";
     private const string EmptyHintDefault = "你可以下载新的 Mod，或者从已经下载好的文件安装 Mod。\r\n如果你已经安装了 Mod，可能是版本隔离设置有误，请在设置中调整版本隔离选项。";
     // Test-visible rebuild counter: only a successful ReloadModList or a complete
     // LoadUI rebuild increments it; favorite toggles must leave it unchanged.
     public int ListRebuildSerial {get;private set;}
     public LegacyModPage(LegacyModPageView view,LegacyModPageHost<TMod,TProject,TVersion,TItem,TInstance,TDownload,TButton,TImpact> host){this.view=view;this.host=host;}
-    public void Loaded(){host.ApplyMode();if(!host.LastWasDetails())view.ScrollHome();host.ChangeAnimationControl(1);host.Selected().Clear();ReloadModList();ApplyLoaderWarnings();ChangeAllSelected(false);host.ChangeAnimationControl(-1);if(loaded)return;loaded=true;host.BindMainKey();host.AdjustFilterMargins();}
-    public void ReloadModList(bool ForceReload=false){if(!host.LoaderRun(ForceReload?1:0))return;ListRebuildSerial++;Logger.Info("已刷新 Mod 列表");Filter=LegacyModFilter.All;view.ScrollHome();view.SetSearch("");}
+    public void Loaded() {
+        host.ApplyMode();
+        bool returningFromDetails = host.LastWasDetails();
+        host.ChangeAnimationControl(1);
+        try {
+            if (!returningFromDetails) {
+                ResetPage();
+                view.ScrollHome();
+                ChangeAllSelected(false);
+            }
+            ReloadModList();
+            ApplyLoaderWarnings();
+        } finally { host.ChangeAnimationControl(-1); }
+        if (loaded) return;
+        loaded = true;
+        host.BindMainKey();
+        host.AdjustFilterMargins();
+    }
+    public void ReloadModList(bool ForceReload=false){if(!host.LoaderRun(ForceReload?1:0))return;ListRebuildSerial++;Logger.Info("已刷新 Mod 列表");}
     public static void Refresh(LegacyModPageHost<TMod,TProject,TVersion,TItem,TInstance,TDownload,TButton,TImpact> host){
         try{host.ClearProjectCache();host.ClearVersionCache();FileUtils.Delete(host.TempPath()+@"Cache\LocalMod.json");Logger.Info("由于点击刷新按钮，清理本地 Mod 信息缓存");}catch(Exception error){Logger.Warn(error,"强制刷新时清理本地 Mod 信息缓存失败");}
         host.ReloadCurrent(true);host.SelectModPage();host.Hint("正在刷新……",0,false);
     }
     public void Initialize()=>host.InitializeLoader();
     public void LoadClick(){if(host.LoaderState()==3)host.LoaderRun(1);}
-    public void LoadUI(){
+    public void LoadUI() => LoadOutput(false);
+    public void RefreshFromOutput() => LoadOutput(true);
+    private void LoadOutput(bool preserveView){
         try{
-            if(host.Output()!.Any()){view.Back().Visibility=Visibility.Visible;view.Empty().Visibility=Visibility.Collapsed;}
-            else{view.Empty().Visibility=Visibility.Visible;view.Back().Visibility=Visibility.Collapsed;view.SetEmptyTitle(EmptyTitleDefault);view.SetEmptyHint(EmptyHintDefault);return;}
-            host.Items().Clear();foreach(TMod entry in host.Output()!)host.Items()[entry.StorageKey]=MakeItem(entry);
-            Filter=LegacyModFilter.All;view.SetSearch("");RefreshUI();ListRebuildSerial++;
+            view.Back().Visibility = host.Output()?.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (!preserveView) {
+                ResetPage();
+                searchResult = null;
+                view.SetSearch("");
+                Filter = LegacyModFilter.All;
+            }
+            else UpdateSearchResult();
+            RefreshUI();
+            ListRebuildSerial++;
         }catch(Exception error){Logger.Error(error,"加载 Mod 列表 UI 失败");}
     }
-    private TItem MakeItem(TMod entry){host.ChangeAnimationControl(1);TItem item=host.NewItem(entry,host.Selected().Contains(entry.StorageKey));host.BindRowEvents(item);host.BindUpdate(entry,item);TInstance? target=host.Instance();if(target is not null)host.RefreshLoaderWarning(item,target);host.ChangeAnimationControl(-1);return item;}
+    private TItem MakeItem(TMod entry) {
+        host.ChangeAnimationControl(1);
+        try {
+            TItem item = host.NewItem(entry, host.Selected().Contains(entry.StorageKey));
+            host.BindRowEvents(item);
+            host.BindUpdate(entry, item);
+            if (host.Instance() is { } target) host.RefreshLoaderWarning(item, target);
+            return item;
+        } finally { host.ChangeAnimationControl(-1); }
+    }
     public void ApplyLoaderWarnings(){TInstance? target=host.Instance();if(target is null)return;foreach(TItem item in host.Items().Values)host.RefreshLoaderWarning(item,target);}
     public void RebuildDependencyIndex(){
         TInstance? target=host.Instance();if(target is null)return;
@@ -114,34 +153,112 @@ public sealed partial class LegacyModPage<TMod,TProject,TVersion,TItem,TInstance
         host.SetButtons(item,new[]{info,dependencies,open,toggle,delete});
     }
     public bool IsSearching=>!string.IsNullOrWhiteSpace(view.Search());
-    private IEnumerable<TMod> Current=>IsSearching?(searchResult??new List<TMod>()):(host.Output()??new List<TMod>());
+    private IEnumerable<TMod> Current =>
+        ((IsSearching ? searchResult : host.Output()) ?? []).DistinctBy(mod => mod.StorageKey, StringComparer.Ordinal);
     public LocalResourceSortOrder SortOrder {
         get=>sortOrder;
         set {
             if(!Enum.IsDefined(typeof(LocalResourceSortOrder),value))throw new ArgumentOutOfRangeException(nameof(value));
             if(sortOrder==value)return;
-            sortOrder=value;RefreshUI();
+            sortOrder=value;ResetPage();RefreshUI();
         }
     }
     public void SortChanged(int value){if(value>=0)SortOrder=(LocalResourceSortOrder)value;}
-    public void RefreshUI(){
-        if(view.List() is null)return;RefreshDuplicates();IReadOnlyList<TMod> showing=LocalResourceSort.Order(Current.Where(mod=>CanPassFilter(mod)),sortOrder,mod=>mod.File);host.ChangeAnimationControl(1);
-        if(showing.Any()){view.List()!.Visibility=Visibility.Visible;view.List()!.Items.Clear();foreach(TMod mod in showing){if(!host.Items().TryGetValue(mod.StorageKey,out TItem? item))continue;host.SetChecked(item,host.Selected().Contains(mod.StorageKey));view.List()!.Items.Add(item);}view.Empty().Visibility=Visibility.Collapsed;}
-        else{view.List()!.Visibility=Visibility.Collapsed;if(!(host.Output()?.Any()??false)){view.Empty().Visibility=Visibility.Visible;view.SetEmptyTitle(EmptyTitleDefault);view.SetEmptyHint(EmptyHintDefault);}else view.Empty().Visibility=Visibility.Collapsed;}
-        host.ChangeAnimationControl(-1);host.SetSelected(host.Selected().Where(name=>showing.Any(mod=>Same(mod.StorageKey,name))).ToList());RefreshBars();
-    }
-    public void RefreshBars(){
+    public void RefreshUI() {
+        if (view.List() is not { } list) return;
         RefreshDuplicates();
+        filteredMods = LocalResourceSort.Order(Current.Where(CanPassFilter), sortOrder, mod => mod.File);
+        var visible = filteredMods.Select(mod => mod.StorageKey).ToHashSet(StringComparer.Ordinal);
+        host.SetSelected(host.Selected().Where(visible.Contains).ToList());
+        pageIndex = Math.Min(pageIndex, PageCount - 1);
+        RenderPage(list);
+        bool empty = !(host.Output()?.Any() ?? false);
+        view.Empty().Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+        if (empty) {
+            view.SetEmptyTitle(EmptyTitleDefault);
+            view.SetEmptyHint(EmptyHintDefault);
+        }
+        RefreshBars(refreshDuplicates: false);
+    }
+
+    private void ResetPage() {
+        if (pageIndex != 0) view.ScrollHome();
+        pageIndex = 0;
+    }
+
+    public void MovePage(int change) => GoToPage(pageIndex + change);
+
+    public void GoToPage(int index) {
+        int next = Math.Clamp(index, 0, PageCount - 1);
+        if (next == pageIndex || view.List() is not { } list) return;
+        pageIndex = next;
+        RenderPage(list);
+        view.ScrollHome();
+        RefreshSelectionBar();
+    }
+
+    public void ShowPageContaining(string path) {
+        for (int index = 0; index < filteredMods.Count; index++) {
+            if (!Same(filteredMods[index].StorageKey, path)) continue;
+            GoToPage(index / PageSize);
+            return;
+        }
+    }
+
+    public void ResizePage(int size) {
+        if (size <= 0) throw new ArgumentOutOfRangeException(nameof(size));
+        if (size == PageSize) return;
+        PageSize = size;
+        pageIndex = 0;
+        if (filteredMods.Count == 0 || view.List() is not { } list) return;
+        RenderPage(list);
+        view.ScrollHome();
+        RefreshSelectionBar();
+    }
+
+    private void RenderPage(ItemsControl list) {
+        var visible = filteredMods.Skip(pageIndex * PageSize).Take(PageSize).ToArray();
+        var keys = visible.Select(mod => mod.StorageKey).ToHashSet(StringComparer.Ordinal);
+        var selected = host.Selected().ToHashSet(StringComparer.Ordinal);
+        var items = host.Items();
+        foreach (string key in items.Keys)
+            if (!keys.Contains(key)) items.TryRemove(key, out _);
+        host.ChangeAnimationControl(1);
+        try {
+            var rows = new List<TItem>(visible.Length);
+            foreach (TMod mod in visible) {
+                string path = mod.StorageKey;
+                if (!items.TryGetValue(path, out TItem? row) || !ReferenceEquals(host.Entry(row), mod))
+                    items[path] = row = MakeItem(mod);
+                host.SetChecked(row, selected.Contains(path));
+                rows.Add(row);
+            }
+            if (!list.Items.Cast<object>().SequenceEqual(rows, ReferenceEqualityComparer.Instance)) {
+                list.Items.Clear();
+                foreach (TItem row in rows) list.Items.Add(row);
+            }
+            list.Visibility = visible.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        } finally {
+            host.ChangeAnimationControl(-1);
+        }
+        PageChanged?.Invoke(pageIndex + 1, PageCount);
+    }
+    public void RefreshBars() => RefreshBars(refreshDuplicates: true);
+    private void RefreshBars(bool refreshDuplicates) {
+        if (refreshDuplicates) RefreshDuplicates();
         int any=0,enabled=0,updates=0;foreach(TMod mod in Current){any++;if(mod.HasUpdate)updates++;if(mod.IsEnabled)enabled++;}int disabled=any-enabled;
         ResourcePageFilter[] filters=view.Filters();filters[0].Text=(IsSearching?"搜索结果":"全部")+$" ({any})";filters[3].Text=$"可更新 ({updates})";filters[3].Visibility=Filter==LegacyModFilter.CanUpdate||updates>0?Visibility.Visible:Visibility.Collapsed;
         filters[1].Text=$"启用 ({enabled})";filters[1].Visibility=Filter==LegacyModFilter.Enabled||(enabled>0&&enabled<any)?Visibility.Visible:Visibility.Collapsed;filters[2].Text=$"禁用 ({disabled})";filters[2].Visibility=Filter==LegacyModFilter.Disabled||disabled>0?Visibility.Visible:Visibility.Collapsed;
         if(filters.Length>4){int duplicates=Current.Count(mod=>duplicateFiles.Contains(mod.StorageKey));filters[4].Text=$"重复 ({duplicates})";filters[4].Visibility=Filter==LegacyModFilter.Duplicate||duplicates>0?Visibility.Visible:Visibility.Collapsed;}
+        RefreshSelectionBar();
+    }
+    private void RefreshSelectionBar() {
         int count=host.Selected().Count;bool selected=count>0;if(selected)view.SetSelectionText($"已选择 {count} 个文件");
-        if(selected){bool hasUpdate=false,hasEnabled=false,hasDisabled=false;foreach(TMod mod in host.Output()!){if(!host.Selected().Contains(mod.StorageKey))continue;if(mod.HasUpdate)hasUpdate=true;if(mod.IsEnabled)hasEnabled=true;if(!mod.IsEnabled)hasDisabled=true;}view.EnableDisable(hasEnabled);view.EnableEnable(hasDisabled);view.EnableUpdate(hasUpdate);}
+        if(selected){var selectedPaths=host.Selected().ToHashSet(StringComparer.Ordinal);bool hasUpdate=false,hasEnabled=false,hasDisabled=false;foreach(TMod mod in host.Output()!){if(!selectedPaths.Contains(mod.StorageKey))continue;if(mod.HasUpdate)hasUpdate=true;if(mod.IsEnabled)hasEnabled=true;if(!mod.IsEnabled)hasDisabled=true;}view.EnableDisable(hasEnabled);view.EnableEnable(hasDisabled);view.EnableUpdate(hasUpdate);}
         view.SelectionBar(count,ref bottomCount,view.Root().IsLoaded&&host.AnimationControl()==0);
     }
     public void OpenFolder(){try{DirectoryUtils.Create(host.GameFolder(host.Instance()!)+@"mods\");host.Explorer(host.GameFolder(host.Instance()!)+@"mods\");}catch(Exception error){Logger.Error(error,"打开 Mods 文件夹失败",LogBehavior.Alert);}}
-    public void SelectAll()=>ChangeAllSelected(host.Selected().Count<view.List()!.Items.Count);
+    public void SelectAll()=>ChangeAllSelected(host.Selected().Count<filteredMods.Count);
     public void InstallClick(){if(!host.ConfirmMode("从文件安装 Mod"))return;IEnumerable<string> files=host.SelectInstallFiles();if(!files.Any())return;Install(host,files,true);}
     public static bool Install(LegacyModPageHost<TMod,TProject,TVersion,TItem,TInstance,TDownload,TButton,TImpact> host,
         IEnumerable<string> files, bool modeConfirmed) {
@@ -197,31 +314,93 @@ public sealed partial class LegacyModPage<TMod,TProject,TVersion,TItem,TInstance
         }
     }
     public void Download(){if(host.ModpackMode())return;host.NavigateDownload(host.Instance()!,view.Search());}
-    public void CheckChanged(TItem item){if(host.AnimationControl()!=0)return;string key=host.Entry(item).StorageKey;if(host.Checked(item)){if(!host.Selected().Contains(key))host.Selected().Add(key);}else host.Selected().Remove(key);RefreshBars();}
-    private void ChangeAllSelected(bool value){host.ChangeAnimationControl(1);host.Selected().Clear();foreach(TItem item in host.Items().Values){bool selected=value&&view.List()!.Items.Contains(item);host.SetChecked(item,selected);if(selected)host.Selected().Add(host.Entry(item).StorageKey);}host.ChangeAnimationControl(-1);RefreshBars();}
+    public void CheckChanged(TItem item){if(host.AnimationControl()!=0)return;string key=host.Entry(item).StorageKey;if(host.Checked(item)){if(!host.Selected().Contains(key))host.Selected().Add(key);}else host.Selected().Remove(key);RefreshSelectionBar();}
+    private void ChangeAllSelected(bool value) {
+        host.SetSelected(value ? filteredMods.Select(mod => mod.StorageKey).ToList() : []);
+        host.ChangeAnimationControl(1);
+        try {
+            foreach (TItem row in host.Items().Values) host.SetChecked(row, value);
+        } finally { host.ChangeAnimationControl(-1); }
+        RefreshSelectionBar();
+    }
     public void UnselectAnimated(){int old=host.AnimationControl();host.SetAnimationControl(0);ChangeAllSelected(false);host.ChangeAnimationControl(old);}
     public void MainKey(KeyEventArgs e){if(!host.IsCurrentPage())return;if(host.CtrlDown()&&e.Key==Key.A)ChangeAllSelected(true);}
     public void SearchKey(KeyEventArgs e){if(view.Search().Any())return;if(host.CtrlDown()&&e.Key==Key.A)view.FocusBack();}
-    public LegacyModFilter Filter {get=>filter;set{if(filter==value)return;if(!Enum.IsDefined(typeof(LegacyModFilter),value)||(int)value>=view.Filters().Length)return;filter=value;view.Filters()[(int)value].Checked=true;RefreshUI();}}
+    public LegacyModFilter Filter {get=>filter;set{if(filter==value)return;if(!Enum.IsDefined(typeof(LegacyModFilter),value)||(int)value>=view.Filters().Length)return;filter=value;view.Filters()[(int)value].Checked=true;ResetPage();RefreshUI();}}
     private bool CanPassFilter(TMod mod)=>Filter switch{LegacyModFilter.All=>true,LegacyModFilter.Enabled=>mod.IsEnabled,LegacyModFilter.Disabled=>!mod.IsEnabled,LegacyModFilter.CanUpdate=>mod.HasUpdate,LegacyModFilter.Duplicate=>duplicateFiles.Contains(mod.StorageKey),_=>false};
     public void FilterChanged(int value){Filter=Enum.IsDefined(typeof(LegacyModFilter),value)&&value<view.Filters().Length?(LegacyModFilter)value:LegacyModFilter.All;}
     public void SelectED(bool enable){EDMods(host.Output()!.Where(mod=>host.Selected().Contains(mod.StorageKey)),enable);ChangeAllSelected(false);}
     private void EDMods(IEnumerable<TMod> mods,bool enable){List<TMod> frozen=mods.ToList();if(enable)ApplyModState(frozen,true);else BeginDependencyMutation(frozen.Where(mod=>mod.IsEnabled).Select(mod=>mod.File.FullName!),"禁用",()=>ApplyModState(frozen,false));}
-    private void ApplyModState(IEnumerable<TMod> mods,bool enable){
-        if(!AllowModWrite(host))return;
-        bool success=true;foreach(TMod mod in mods.ToList()){
-            string target;if(mod.IsEnabled&&!enable)target=PathUtils.RemoveExtendedPrefix(mod.File.FullName!)+(FileUtils.Exists(mod.File.FullName+".old")?".old":".disabled");else if(!mod.IsEnabled&&enable)target=mod.EnabledFullName;else continue;
-            try{
-                if(FileUtils.Exists(target)){if(FileUtils.Exists(mod.File.FullName!)){if(CryptographyUtils.ComputeFileHash(mod.File.FullName!)!=CryptographyUtils.ComputeFileHash(target)){host.Message($"目前同时存在启用和禁用的两个 Mod 文件：\r\n - {PathUtils.GetLastPart(target)}\r\n - {mod.File.Name}\r\n\r\n注意，这两个文件的内容并不相同。\r\n在手动删除或重命名其中一个文件后，才能继续操作。","存在文件冲突","确定","",false);continue;}}else{Logger.Warn("Mod 的状态已被切换");continue;}}
-                FileUtils.Move(mod.File.FullName!,target);
-            }catch(FileNotFoundException error){Logger.Error(error,$"未找到需要重命名的 Mod（{mod.File.FullName??"null"}）");ReloadModList(true);return;}catch(Exception error){Logger.Warn(error,$"重命名 Mod 失败（{mod.File.FullName??"null"}）");success=false;}
-            TMod replacement=host.NewMod(target);replacement.FromJson(mod.ToJson());
-            if(host.Output()!.Contains(mod)){int index=host.Output()!.IndexOf(mod);host.Output()!.RemoveAt(index);host.Output()!.Insert(index,replacement);}
-            if(searchResult is not null&&searchResult.Contains(mod)){int index=searchResult.IndexOf(mod);searchResult.Remove(mod);searchResult.Insert(index,replacement);}
-            replacement.DeclaredModIds=mod.DeclaredModIds;if(host.Selected().Remove(mod.StorageKey))host.Selected().Add(replacement.StorageKey);host.Items().TryRemove(mod.StorageKey,out _);TItem newItem=MakeItem(replacement);host.Items()[replacement.StorageKey]=newItem;
-            int ui=view.List()!.Items.IndexOf(view.List()!.Items.OfType<TItem>().FirstOrDefault(item=>ReferenceEquals(host.Entry(item),mod)));if(ui==-1)continue;view.List()!.Items.RemoveAt(ui);view.List()!.Items.Insert(ui,newItem);if(view.List()!.IsVisible)newItem.UpdateLayout();
+    private void ApplyModState(IEnumerable<TMod> mods, bool enable) {
+        if (!AllowModWrite(host)) return;
+        bool success = true, changed = false;
+        foreach (TMod mod in mods.ToList()) {
+            if (mod.IsEnabled == enable) continue;
+            string source = mod.StorageKey;
+            string target = enable ? mod.EnabledFullName : source + (FileUtils.Exists(source + ".old") ? ".old" : ".disabled");
+            bool replacesIdenticalFile = false;
+            try {
+                if (FileUtils.Exists(target)) {
+                    if (!FileUtils.Exists(source)) {
+                        Logger.Warn("Mod 的状态已被切换");
+                        continue;
+                    }
+                    if (CryptographyUtils.ComputeFileHash(source) != CryptographyUtils.ComputeFileHash(target)) {
+                        host.Message($"目前同时存在启用和禁用的两个 Mod 文件：\r\n - {PathUtils.GetLastPart(target)}\r\n - {mod.File.Name}\r\n\r\n注意，这两个文件的内容并不相同。\r\n在手动删除或重命名其中一个文件后，才能继续操作。",
+                            "存在文件冲突", "确定", "", false);
+                        continue;
+                    }
+                    replacesIdenticalFile = true;
+                }
+                FileUtils.Move(source, target);
+            } catch (FileNotFoundException error) {
+                Logger.Error(error, $"未找到需要重命名的 Mod（{source}）");
+                ReloadModList(true);
+                return;
+            } catch (Exception error) {
+                Logger.Warn(error, $"重命名 Mod 失败（{source}）");
+                success = false;
+                continue;
+            }
+            var output = host.Output();
+            TMod replacement = host.NewMod(target);
+            TMod? existing = replacesIdenticalFile ? output?.Find(entry => Same(entry.StorageKey, replacement.StorageKey)) : null;
+            if (existing is not null) replacement = existing;
+            else {
+                replacement.FromJson(mod.ToJson());
+                replacement.DeclaredModIds = mod.DeclaredModIds;
+            }
+            ReplaceMovedMod(output, source, replacement);
+            ReplaceMovedMod(searchResult, source, replacement);
+            var selected = host.Selected();
+            if (selected.Remove(source) && !selected.Contains(replacement.StorageKey))
+                selected.Add(replacement.StorageKey);
+            var items = host.Items();
+            items.TryRemove(source, out _);
+            changed = true;
         }
-        if(success)RefreshBars();else{host.Hint("由于文件被占用，Mod 的状态切换失败，请尝试关闭正在运行的游戏后再试！",1,true);ReloadModList(true);}host.LoaderRun(2);
+        if (changed) RefreshUI();
+        else if (success) RefreshBars();
+        if (!success) {
+            host.Hint("由于文件被占用，Mod 的状态切换失败，请尝试关闭正在运行的游戏后再试！", 1, true);
+            ReloadModList(true);
+        }
+        host.LoaderRun(2);
+    }
+
+    private static void ReplaceMovedMod(List<TMod>? mods, string previousPath, TMod replacement) {
+        if (mods is null) return;
+        string path = replacement.StorageKey;
+        int index = mods.FindIndex(mod => Same(mod.StorageKey, previousPath));
+        if (index < 0) index = mods.FindIndex(mod => Same(mod.StorageKey, path));
+        if (index < 0) return;
+        // The move can legally replace an identical file that already had a row.
+        mods[index] = replacement;
+        for (int i = mods.Count - 1; i >= 0; i--) {
+            if (i == index) continue;
+            string entryPath = mods[i].StorageKey;
+            if (Same(entryPath, path) || Same(entryPath, previousPath)) mods.RemoveAt(i);
+        }
     }
     public void UpdateSelected(){List<TMod> updates=host.Output()!.Where(mod=>host.Selected().Contains(mod.StorageKey)&&mod.HasUpdate).ToList();if(!updates.Any())return;if(!host.ConfirmMode("更新 Mod"))return;UpdateMods(updates,true);ChangeAllSelected(false);}
     public void DeleteSelected(){DeleteMods(host.Output()!.Where(mod=>host.Selected().Contains(mod.StorageKey)));ChangeAllSelected(false);}
@@ -240,7 +419,12 @@ public sealed partial class LegacyModPage<TMod,TProject,TVersion,TItem,TInstance
     private sealed class Source : ILegacyBaseSearchSource {public string[] Aliases{get;}public double Weight{get;}public Source(string? text,double weight){Aliases=new[]{text!};Weight=weight;}}
     private sealed class SearchItem : ILegacyBaseSearchEntry<Source> {public TMod Item=null!;public List<Source> Sources{get;}=new();public double Similarity{get;set;}public bool AbsoluteRight{get;set;}}
     private static bool Same(string? a,string? b)=>string.Equals(a??"",b??"",StringComparison.Ordinal);
-    public void SearchRun(){
-        if(IsSearching){List<SearchItem> query=new();foreach(TMod mod in host.Output()!){SearchItem item=new(){Item=mod};item.Sources.Add(new(mod.Display,1));item.Sources.Add(new(mod.File.Name,1));if(mod.Version is not null)item.Sources.Add(new(mod.Version,.2));if(!string.IsNullOrEmpty(mod.Description))item.Sources.Add(new(mod.Description,.4));if(mod.Project is not null){if(!Same(mod.Project.RawName,mod.Display))item.Sources.Add(new(mod.Project.RawName,1));if(!Same(mod.Project.TranslatedName,mod.Project.RawName))item.Sources.Add(new(mod.Project.TranslatedName,1));if(!Same(mod.Project.Description,mod.Description))item.Sources.Add(new(mod.Project.Description,.4));item.Sources.Add(new(string.Join("",mod.Project.Tags),.2));}query.Add(item);}searchResult=LegacyBaseSearch.Search<SearchItem,Source>(query,view.Search(),6,.35).Select(item=>item.Item).ToList();}RefreshUI();
+    public void SearchRun() {
+        ResetPage();
+        UpdateSearchResult();
+        RefreshUI();
+    }
+    private void UpdateSearchResult(){
+        if(IsSearching){List<SearchItem> query=new();foreach(TMod mod in host.Output() ?? []){SearchItem item=new(){Item=mod};item.Sources.Add(new(mod.Display,1));item.Sources.Add(new(mod.File.Name,1));if(mod.Version is not null)item.Sources.Add(new(mod.Version,.2));if(!string.IsNullOrEmpty(mod.Description))item.Sources.Add(new(mod.Description,.4));if(mod.Project is not null){if(!Same(mod.Project.RawName,mod.Display))item.Sources.Add(new(mod.Project.RawName,1));if(!Same(mod.Project.TranslatedName,mod.Project.RawName))item.Sources.Add(new(mod.Project.TranslatedName,1));if(!Same(mod.Project.Description,mod.Description))item.Sources.Add(new(mod.Project.Description,.4));item.Sources.Add(new(string.Join("",mod.Project.Tags),.2));}query.Add(item);}searchResult=LegacyBaseSearch.Search<SearchItem,Source>(query,view.Search(),6,.35).Select(item=>item.Item).ToList();}
     }
 }

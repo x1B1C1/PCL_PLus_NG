@@ -86,8 +86,40 @@
                 </ContentPresenter>
             </Grid>
             <ControlTemplate.Triggers>
-                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Interaction" Property="Opacity" Value="0.07" /></Trigger>
-                <Trigger Property="IsPressed" Value="True"><Setter TargetName="Interaction" Property="Opacity" Value="0.12" /><Setter TargetName="Label" Property="Opacity" Value="0.8" /></Trigger>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Trigger.EnterActions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetName="Interaction" Storyboard.TargetProperty="Opacity" To="0.08" Duration="0:0:0.14" />
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </Trigger.EnterActions>
+                    <Trigger.ExitActions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetName="Interaction" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18" />
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </Trigger.ExitActions>
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Trigger.EnterActions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetName="Interaction" Storyboard.TargetProperty="Opacity" To="0.14" Duration="0:0:0.06" />
+                                <DoubleAnimation Storyboard.TargetName="Label" Storyboard.TargetProperty="Opacity" To="0.82" Duration="0:0:0.06" />
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </Trigger.EnterActions>
+                    <Trigger.ExitActions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetName="Interaction" Storyboard.TargetProperty="Opacity" To="0.08" Duration="0:0:0.14" />
+                                <DoubleAnimation Storyboard.TargetName="Label" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.14" />
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </Trigger.ExitActions>
+                </Trigger>
                 <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource GlassPresentationFocusEdge}" /></Trigger>
                 <!-- Disabled dims the label more than the surface, so the text still separates from its fill over a wallpaper. -->
                 <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Label" Property="Opacity" Value="0.55" /><Setter TargetName="Surface" Property="Opacity" Value="0.75" /><Setter Property="Cursor" Value="Arrow" /></Trigger>
@@ -101,7 +133,11 @@
         <Setter Property="BorderBrush" Value="{DynamicResource GlassPresentationPrimaryEdge}" /><Setter Property="FontWeight" Value="SemiBold" />
         <!-- Disabled: a faded light accent with a faded dark label had almost no contrast over a wallpaper.
              Fall back to the neutral control surface with normal text; the template's dimming still marks it unavailable. -->
-        <Style.Triggers><Trigger Property="IsEnabled" Value="False">
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource GlassPresentationAccent}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
             <Setter Property="Background" Value="{DynamicResource GlassPresentationField}" /><Setter Property="Foreground" Value="{DynamicResource GlassPresentationText}" />
             <Setter Property="BorderBrush" Value="{DynamicResource GlassPresentationControlStroke}" />
         </Trigger></Style.Triggers>
@@ -149,11 +185,38 @@
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Interaction" Property="Opacity" Value="0.09" />
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Interaction" Storyboard.TargetProperty="Opacity" To="0.10" Duration="0:0:0.14" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Interaction" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Interaction" Property="Opacity" Value="0.16" />
-                            <Setter TargetName="Label" Property="Opacity" Value="0.82" />
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Interaction" Storyboard.TargetProperty="Opacity" To="0.17" Duration="0:0:0.06" />
+                                        <DoubleAnimation Storyboard.TargetName="Label" Storyboard.TargetProperty="Opacity" To="0.82" Duration="0:0:0.06" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Interaction" Storyboard.TargetProperty="Opacity" To="0.10" Duration="0:0:0.14" />
+                                        <DoubleAnimation Storyboard.TargetName="Label" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.14" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource GlassPresentationFocusEdge}" />
@@ -168,8 +231,14 @@
         </Setter>
     </Style>
     <Style x:Key="GlassPresentationRowButton" TargetType="Button" BasedOn="{StaticResource GlassPresentationButton}"><Setter Property="Template" Value="{StaticResource GlassPresentationPlainButtonTemplate}" /><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="12,6" /><Setter Property="MinHeight" Value="32" /></Style>
-    <Style x:Key="GlassPresentationBandRow" TargetType="Button" BasedOn="{StaticResource GlassPresentationRowButton}"><Setter Property="MinHeight" Value="52" /><Setter Property="Padding" Value="8,6" /><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="ListRow" Background="Transparent" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" /></Border><ControlTemplate.Triggers><Trigger Property="IsPressed" Value="True"><Setter TargetName="ListRow" Property="Opacity" Value="0.76" /></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.42" /></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
-    <Style x:Key="GlassPresentationListAction" TargetType="Button" BasedOn="{StaticResource GlassPresentationRowButton}"><Setter Property="MinHeight" Value="52" /><Setter Property="Padding" Value="8,6" /><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="ListRow" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="6"><ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" /></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ListRow" Property="Background" Value="{DynamicResource GlassPresentationSelected}" /></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="ListRow" Property="Opacity" Value="0.76" /></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.42" /></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+    <Style x:Key="GlassPresentationIconButton" TargetType="Button" BasedOn="{StaticResource GlassPresentationRowButton}">
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+    </Style>
+    <Style x:Key="GlassPresentationBandRow" TargetType="Button" BasedOn="{StaticResource GlassPresentationRowButton}"><Setter Property="MinHeight" Value="52" /><Setter Property="Padding" Value="8,6" /><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="ListRow" Background="Transparent" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" /></Border><ControlTemplate.Triggers><Trigger Property="IsPressed" Value="True"><Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="ListRow" Storyboard.TargetProperty="Opacity" To="0.76" Duration="0:0:0.06" /></Storyboard></BeginStoryboard></Trigger.EnterActions><Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="ListRow" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.14" /></Storyboard></BeginStoryboard></Trigger.ExitActions></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.42" /></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+    <Style x:Key="GlassPresentationListAction" TargetType="Button" BasedOn="{StaticResource GlassPresentationRowButton}"><Setter Property="MinHeight" Value="52" /><Setter Property="Padding" Value="8,6" /><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Grid><Border x:Name="HoverFill" Background="{DynamicResource GlassPresentationSelected}" CornerRadius="8" Opacity="0" IsHitTestVisible="False" /><Border x:Name="ListRow" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="8"><ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" /></Border></Grid><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="HoverFill" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.14" /></Storyboard></BeginStoryboard></Trigger.EnterActions><Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="HoverFill" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18" /></Storyboard></BeginStoryboard></Trigger.ExitActions></Trigger><Trigger Property="IsPressed" Value="True"><Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="ListRow" Storyboard.TargetProperty="Opacity" To="0.76" Duration="0:0:0.06" /></Storyboard></BeginStoryboard></Trigger.EnterActions><Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="ListRow" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.14" /></Storyboard></BeginStoryboard></Trigger.ExitActions></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.42" /></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
     <Style x:Key="GlassPresentationRowSelector" TargetType="CheckBox">
         <Setter Property="Foreground" Value="{DynamicResource GlassPresentationText}" />
         <Setter Property="MinHeight" Value="48" />
@@ -382,7 +451,11 @@
             <Border x:Name="FocusLine" Height="2" Margin="6,0" CornerRadius="1" VerticalAlignment="Bottom" Background="{DynamicResource GlassPresentationAccent}" Opacity="0" IsHitTestVisible="False" />
         </Grid><ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="FieldSurface" Property="Background" Value="{DynamicResource GlassPresentationHover}" /></Trigger>
-            <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="FieldSurface" Property="Background" Value="{DynamicResource GlassPresentationFieldFocused}" /><Setter TargetName="FocusLine" Property="Opacity" Value="1" /></Trigger>
+            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                <Setter TargetName="FieldSurface" Property="Background" Value="{DynamicResource GlassPresentationFieldFocused}" />
+                <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="FocusLine" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.16" /></Storyboard></BeginStoryboard></Trigger.EnterActions>
+                <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="FocusLine" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.14" /></Storyboard></BeginStoryboard></Trigger.ExitActions>
+            </Trigger>
             <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.42" /></Trigger>
         </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
     </Style>
@@ -417,7 +490,10 @@
                 </Border>
             </Popup>
         </Grid><ControlTemplate.Triggers>
-            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ComboInteraction" Property="Opacity" Value="0.06" /></Trigger>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="ComboInteraction" Storyboard.TargetProperty="Opacity" To="0.06" Duration="0:0:0.14" /></Storyboard></BeginStoryboard></Trigger.EnterActions>
+                <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="ComboInteraction" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18" /></Storyboard></BeginStoryboard></Trigger.ExitActions>
+            </Trigger>
             <Trigger Property="IsEditable" Value="True"><Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible" /><Setter TargetName="SelectionContent" Property="Visibility" Value="Hidden" /></Trigger>
             <Trigger Property="IsDropDownOpen" Value="True">
                 <Setter TargetName="ComboInteraction" Property="Opacity" Value="0.1" />

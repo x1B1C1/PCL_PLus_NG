@@ -204,6 +204,7 @@ public static class LegacySettingsDefinitions {
         Add("UiHiddenPageOther", false);
         Add("UiHiddenFunctionSelect", false);
         Add("UiHiddenFunctionModUpdate", false);
+        Add("UiShowModUpdateBanner", true);
         Add("UiHiddenFunctionInstanceModify", false);
         Add("UiHiddenFunctionHidden", false);
         Add("UiHiddenSetupLaunch", false);

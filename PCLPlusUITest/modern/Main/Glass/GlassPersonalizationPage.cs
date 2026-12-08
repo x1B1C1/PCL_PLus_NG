@@ -38,6 +38,7 @@ internal sealed class GlassPersonalizationPage : ContentControl, IDisposable {
         GlassSettingRows.Row(basic, "面板不透明度", "侧栏和卡片底色的不透明度，文字和图标保持清晰。",
             Valued(SliderEditor("UiPanelOpacity", 1000, value => $"{value / 10:0.#}%"), value => $"{value / 10:0.#}%"));
         GlassSettingRows.Row(basic, "液态玻璃外壳", "用半透明玻璃材质渲染窗口背景与卡片，关闭后回到纯色界面。", ShellToggle());
+        GlassSettingRows.Row(basic, "模组更新提醒", "在实例资源页显示有可用更新的提醒条。", Toggle("UiShowModUpdateBanner"));
 
         var wallpaper = GlassSettingRows.Group(_sections, "背景图片");
         var wallpaperRow = new GlassWallpaperSettingRow(chooseWallpaper, clearWallpaper, readWallpaper) { Margin = new Thickness(0, 12, 0, 12) };

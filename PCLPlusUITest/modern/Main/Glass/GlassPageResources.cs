@@ -84,7 +84,7 @@ internal sealed class GlassPageResources {
         private void OnUnloaded(object sender, RoutedEventArgs e) => Close();
         private void OnAvailabilityChanged(object sender, DependencyPropertyChangedEventArgs e) { if (!(bool)e.NewValue) Close(); }
 
-        private void UpdatePosition(object sender, EventArgs e)
+        private void UpdatePosition(object? sender, EventArgs e)
         {
             if (_hint is not { } hint || _thumb is not { } thumb) return;
             var anchor = new Rect(thumb.TranslatePoint(new Point(), _slider), thumb.RenderSize);

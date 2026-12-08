@@ -1,6 +1,6 @@
 ﻿param(
     [string]$Configuration = "Release",
-    [string]$ProductName = "PCL_Plus NG v1 Beta1"
+    [string]$ProductName = "PCL_Plus NG v1 Beta2"
 )
 
 $ErrorActionPreference = "Stop"
@@ -21,7 +21,7 @@ dotnet publish $mainProject -c $Configuration -r win-x64 --self-contained false 
 if ($LASTEXITCODE -ne 0) { throw "main publish failed: $LASTEXITCODE" }
 
 Get-ChildItem $staging -Recurse -File -Include *.pdb, *.log, *.xml | Remove-Item -Force -ErrorAction SilentlyContinue
-foreach ($name in @("PCL", "PCL_Plus NG v1 Beta1.exe", "PCL_Plus NG v1 Beta1.pdb")) {
+foreach ($name in @("PCL", "PCL_Plus NG v1 Beta2.exe", "PCL_Plus NG v1 Beta2.pdb")) {
     $path = Join-Path $staging $name
     if (Test-Path $path) { Remove-Item $path -Recurse -Force }
 }
@@ -70,4 +70,5 @@ Write-Host "done: $final ($size MB)" -ForegroundColor Green
 Write-Host "payload: $payloadZip"
 Write-Host "manifest: $payloadManifest"
 Write-Host "Copy the exe alone into an empty folder and run it."
+
 
