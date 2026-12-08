@@ -36,9 +36,9 @@ namespace PCL
         public const string VersionLog = "1.0-Beta.2";
         public const string VersionInternal = VersionWatermark;
         public const string LauncherDisplayName = PCLCS.Startup.LauncherWindowActivation.ModernCaption;
-        public const string LauncherTitle = LauncherDisplayName + " NG";
+        public const string LauncherTitle = LauncherDisplayName + " NG Beta2";
         public const string UpdateProductId = "pclplus-launcher";
-        public const string LauncherExecutableName = "PCL_Plus NG v1 Beta2.exe";
+        public const string LauncherExecutableName = "PCL_Plus NG Beta2.exe";
         public const string LauncherRepository = "x1B1C1/PCL_PLus_NG";
         public const string LauncherRepositoryUrl = "https://github.com/x1B1C1/PCL_PLus_NG/";
         public const string LauncherIssuesUrl = LauncherRepositoryUrl + "issues";
