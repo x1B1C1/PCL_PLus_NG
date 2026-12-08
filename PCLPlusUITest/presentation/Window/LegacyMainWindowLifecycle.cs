@@ -20,7 +20,7 @@ namespace PCLLF.Presentation.Windowing;
 
 public sealed partial class LegacyMainWindowController<TStack, TInstance, TAnimation>
     where TStack : class, ILegacyMainPageStack, new() where TInstance : class where TAnimation : struct {
-    private const string ForkReleaseHighlights = "- 新版 WPF 工作台正式上线，支持深浅外观、动态壁纸与背景音乐\r\n- 改进资源排序和收藏备注，新增带贴图的 3D 投影预览\r\n- 完善 Java 管理、可选陶瓦联机和自定义主页兼容\r\n- Windows x64 正式版需 .NET 10 Desktop Runtime";
+    private const string ForkReleaseHighlights = "- 相对 B1：LF 内核 1.6.0 → 1.6.2，资源浏览与 Java 管理同步更新\r\n- 更新源切换为 NG 仓库，版本与基线统一为 1.0-Beta(B).2\r\n- 修复资源页与工具栏的若干兼容问题";
     // The updater shares the completion of the session's one automatic release notice.
     private TaskCompletionSource<bool>? automaticUpdateLog;
     public bool ShouldAutoShowUpdateLog() => LegacyUpdateLogPrompt.ShouldShow(host.ReadString, host.UpdateLogIdentity());

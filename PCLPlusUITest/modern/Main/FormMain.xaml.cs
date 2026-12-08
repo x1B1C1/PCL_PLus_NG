@@ -195,7 +195,7 @@ namespace PCL
                 DisplayPackTitle = value => ModModpackMode.DisplayTitle(value),
                 BuildType = (int)ModBase.BuildType, VersionCode = ModBase.VersionCode, Dpi = () => ModBase.DPI,
                 VersionBaseName = () => ModBase.VersionBaseName, VersionBranchMain = () => ModSecret.VersionBranchMain,
-                LauncherName = () => ModBase.LauncherDisplayName, ReleasesUrl = () => ModBase.LauncherReleasesUrl, IssuesUrl = () => ModBase.LauncherIssuesUrl,
+                LauncherName = () => ModBase.LauncherTitle, ReleasesUrl = () => ModBase.LauncherReleasesUrl, IssuesUrl = () => ModBase.LauncherIssuesUrl,
                 ShowReleaseNotes = (automatic, summary) => ModLauncherUpdate.TryShowCurrentReleaseNotes(automatic, summary),
                 TempFolder = () => ModBase.PathTemp, ExecutablePath = () => ModBase.PathExe,
                 Clock = () => ModBase.GetTimeMs(), StartTick = () => ModBase.ApplicationStartTick, WriteStartTick = value => ModBase.ApplicationStartTick = value,
