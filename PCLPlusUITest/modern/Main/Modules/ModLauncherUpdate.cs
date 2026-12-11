@@ -59,10 +59,13 @@ namespace PCL
             ResetDeferredUpdateIndicator();
             return true;
         }
+        internal static bool GitHubOnlyReleaseChannel =>
+            ModBase.LauncherRepository.Contains("_NG", StringComparison.OrdinalIgnoreCase);
+
         internal static UpdateSource PreferredUpdateSource()
         {
-            // NG 发行版目前只发布在 GitHub，避免继续探测不存在的 CNB 仓库。
-            if (ModBase.LauncherRepository.Contains("_NG", StringComparison.OrdinalIgnoreCase)) return UpdateSource.GitHub;
+            // NG 发行版只发布在 GitHub，避免继续探测不存在的 CNB 仓库。
+            if (GitHubOnlyReleaseChannel) return UpdateSource.GitHub;
             return Settings.Get<int>("ToolLauncherUpdateSource") == (int)UpdateSource.GitHub ? UpdateSource.GitHub : UpdateSource.Cnb;
         }
         private static string UpdateSourceName(UpdateSource Source) => Source == UpdateSource.GitHub ? "GitHub" : "CNB";
@@ -237,7 +240,11 @@ namespace PCL
         {
             transport ??= new UpdateTransport();
             Exception failure = null;
-            foreach (UpdateSource selected in new[] { source, source == UpdateSource.Cnb ? UpdateSource.GitHub : UpdateSource.Cnb })
+            if (GitHubOnlyReleaseChannel) source = UpdateSource.GitHub;
+            UpdateSource[] sources = GitHubOnlyReleaseChannel
+                ? new[] { UpdateSource.GitHub }
+                : new[] { source, source == UpdateSource.Cnb ? UpdateSource.GitHub : UpdateSource.Cnb };
+            foreach (UpdateSource selected in sources)
             {
                 try
                 {
@@ -261,7 +268,9 @@ namespace PCL
                 }
                 catch (Exception error) { error.ThrowIfCanceled(); failure = error; }
             }
-            throw new Exception("未能读取完整版本列表，请稍后重试或切换更新源。", failure);
+            throw new Exception(GitHubOnlyReleaseChannel
+                ? "未能读取 GitHub 版本列表，请稍后重试。"
+                : "未能读取完整版本列表，请稍后重试或切换更新源。", failure);
         }
         internal static bool CanInstallPageRelease(JObject release)
         {
@@ -276,6 +285,7 @@ namespace PCL
         internal static void RequestSelectedUpdate(JObject release, UpdateSource source)
         {
             if (!LauncherUpdatesEnabled) { ModMain.Hint("当前版本不提供在线更新。"); return; }
+            if (GitHubOnlyReleaseChannel) source = UpdateSource.GitHub;
             if (Interlocked.CompareExchange(ref CheckRunning, 1, 0) != 0) { ModMain.Hint("正在检查或准备更新，请稍候……"); return; }
             JObject selected = (JObject)release.DeepClone();
             System.Threading.Tasks.Task.Run(() =>
@@ -300,11 +310,17 @@ namespace PCL
         {
             if (Transport is null) Transport = new UpdateTransport();
             JObject Best = null; Exception Failure = null;
-            string[] Endpoints = PreferLfManifest && Channel != UpdateChannel.Stable
-                ? new[] { CnbLfManifestUrl }
-                : Channel == UpdateChannel.Stable
-                    ? Source == UpdateSource.GitHub ? new[] { GitHubLatestUrl, CnbManifestUrl } : new[] { CnbManifestUrl, GitHubLatestUrl }
-                    : Source == UpdateSource.GitHub ? new[] { GitHubReleaseListUrl, CnbPreviewManifestUrl, GitHubLatestUrl, CnbManifestUrl } : new[] { CnbPreviewManifestUrl, GitHubReleaseListUrl, CnbManifestUrl, GitHubLatestUrl };
+            string[] Endpoints;
+            if (GitHubOnlyReleaseChannel)
+                Endpoints = Channel == UpdateChannel.Stable
+                    ? new[] { GitHubLatestUrl, GitHubReleaseListUrl }
+                    : new[] { GitHubReleaseListUrl, GitHubLatestUrl };
+            else
+                Endpoints = PreferLfManifest && Channel != UpdateChannel.Stable
+                    ? new[] { CnbLfManifestUrl }
+                    : Channel == UpdateChannel.Stable
+                        ? Source == UpdateSource.GitHub ? new[] { GitHubLatestUrl, CnbManifestUrl } : new[] { CnbManifestUrl, GitHubLatestUrl }
+                        : Source == UpdateSource.GitHub ? new[] { GitHubReleaseListUrl, CnbPreviewManifestUrl, GitHubLatestUrl, CnbManifestUrl } : new[] { CnbPreviewManifestUrl, GitHubReleaseListUrl, CnbManifestUrl, GitHubLatestUrl };
             foreach (string Endpoint in Endpoints)
             {
                 try
@@ -342,7 +358,9 @@ namespace PCL
             if (Best is not null) return Best;
             if (PreferLfManifest && Channel != UpdateChannel.Stable)
                 throw new Exception("LF 分支清单不存在或暂时无法读取；本分支不会回退到其他更新源。", Failure);
-            throw new Exception("CNB 与 GitHub 更新源均未返回可用发布。", Failure);
+            throw new Exception(GitHubOnlyReleaseChannel
+                ? "GitHub 更新源未返回可用发布。"
+                : "CNB 与 GitHub 更新源均未返回可用发布。", Failure);
         }
         internal static string DownloadUpdate(JObject Info, string Staged, UpdateTransport Transport = null)
         {
@@ -359,6 +377,7 @@ namespace PCL
             catch (Exception ex)
             {
                 ex.ThrowIfCanceled();
+                if (GitHubOnlyReleaseChannel) throw new Exception("GitHub 更新下载未完成。", ex);
                 Logger.Info((Cnb ? "CNB" : "GitHub") + " 下载未完成，尝试备用源的同版本附件。");
             }
             JObject Fallback = ReleaseForDownloadSource(Info, Cnb ? UpdateSource.GitHub : UpdateSource.Cnb, Transport);
@@ -497,6 +516,12 @@ namespace PCL
         }
         private static void UpdateFailure(string Reason)
         {
+            if (GitHubOnlyReleaseChannel)
+            {
+                if (ModMain.MyMsgBox("更新未完成，现有启动器已保留。" + Constants.vbCrLf + Constants.vbCrLf + Reason, "PCL Living Fork 更新失败", "GitHub 下载页", "取消", IsWarn: true) == 1)
+                    ModBase.OpenWebsite(ReleasePage);
+                return;
+            }
             bool GitHubFirst = PreferredUpdateSource() == UpdateSource.GitHub;
             switch (ModMain.MyMsgBox("更新未完成，现有启动器已保留。" + Constants.vbCrLf + Constants.vbCrLf + Reason, "PCL Living Fork 更新失败", GitHubFirst ? "GitHub 下载页" : "国内下载页", GitHubFirst ? "CNB 备用" : "GitHub 备用", "取消", IsWarn: true))
             {
