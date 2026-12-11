@@ -159,6 +159,7 @@ public static class LegacySettingsDefinitions {
         Add("ToolDownloadMod", 2, LegacySettingSource.Registry);
         Add("ToolDownloadModDependencies", true);
         Add("ToolDownloadResourcePageSize", 15);
+        Add("ToolLocalModPageSize", 15);
         Add("ToolModLocalNameStyle", 0, LegacySettingSource.Registry);
         Add("ToolLauncherUpdateIgnoredTag", "", LegacySettingSource.Registry);
         Add("ToolLauncherUpdateAutoCheck", true);
