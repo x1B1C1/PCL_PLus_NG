@@ -54,7 +54,7 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
     {
         _active = true;
         Scroll.ScrollToTop();
-        if (ModLauncherUpdate.AutomaticCheckEnabled) _ = Catalog.CheckAsync();
+        if (ModLauncherUpdate.LauncherUpdatesEnabled && ModLauncherUpdate.AutomaticCheckEnabled) _ = Catalog.CheckAsync();
         Refresh();
     }
 
@@ -64,7 +64,11 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
         if (Catalog.IsChecking) Catalog.Reset();
     }
 
-    internal void CheckNow() => _ = Catalog.CheckAsync();
+    internal void CheckNow()
+    {
+        if (!ModLauncherUpdate.LauncherUpdatesEnabled) { Refresh(); return; }
+        _ = Catalog.CheckAsync();
+    }
     internal void RefreshPalette() => _resources.ApplyPalette();
     internal void Refresh()
     {
@@ -160,7 +164,7 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
         private TimeSpan? _lastFrame;
         private bool _hooked, _settling;
 
-        private enum State { Unchecked, Checking, Latest, Available, Failed, Development }
+        private enum State { Unchecked, Checking, Latest, Available, Failed, Development, Disabled }
         private State? _state;
         private bool _wasLoading, _primed, _disposed;
         private DateTime? _checkedTime;
@@ -250,7 +254,7 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
                 title.RenderTransform = new TransformGroup { Children = { _titleScale[index], _titleShift[index] } }; title.Opacity = index == 0 ? 1 : 0;
                 _titles[index] = title; _headline.Children.Add(title);
             }
-            _product = owner.PlainText(ModBase.LauncherTitle); _product.FontSize = 30; _product.FontWeight = FontWeights.Bold; _product.HorizontalAlignment = HorizontalAlignment.Center;
+            _product = owner.PlainText(ModBase.LauncherDisplayName); _product.FontSize = 30; _product.FontWeight = FontWeights.Bold; _product.HorizontalAlignment = HorizontalAlignment.Center;
             _product.Margin = new Thickness(0, 18, 0, 0); _product.SetResourceReference(TextBlock.FontFamilyProperty, "GlassPresentationDisplayFont");
             _subtitle = owner.PlainText(""); _subtitle.FontSize = 20; _subtitle.FontWeight = FontWeights.SemiBold; _subtitle.HorizontalAlignment = HorizontalAlignment.Center; _subtitle.Margin = new Thickness(0, 2, 0, 0);
             _subtitle.SetResourceReference(TextBlock.FontFamilyProperty, "GlassPresentationDisplayFont");
@@ -399,6 +403,21 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
             if (_disposed) return;
             string version = ModBase.VersionBaseName;
 
+            if (!ModLauncherUpdate.LauncherUpdatesEnabled)
+            {
+                FillSettings();
+                FillHistory();
+                FillLocalHistory();
+                _check.IsEnabled = false;
+                _check.Content = "更新已停用";
+                _automatic.IsEnabled = false;
+                _branch.IsEnabled = false;
+                _install.Visibility = Visibility.Collapsed;
+                _checkedAt.Text = "";
+                ApplyState(State.Disabled, version);
+                return;
+            }
+
             FillSettings();
             FillHistory();
             FillLocalHistory();
@@ -441,6 +460,7 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
                 State.Checking => "正在连接更新源",
                 State.Available => _newestMeta,
                 State.Failed => "读取版本列表失败：" + _catalog.Error,
+                State.Disabled => "当前 Beta3 构建不提供在线更新，请手动获取新版本",
                 State.Development => "开发构建不会自动更新，可在版本历史中选择正式发布",
                 _ => "当前更新通道没有更新的版本",
             };
@@ -456,6 +476,7 @@ internal sealed class GlassLauncherUpdatePage : ContentControl, IDisposable
                 State.Checking => "正在检查更新",
                 State.Available => "发现新版本",
                 State.Failed => "检查更新未完成",
+                State.Disabled => "更新已停用",
                 State.Development => "本机开发构建",
                 _ => "已是最新版本",
             };

@@ -33,6 +33,7 @@ internal sealed class LauncherReleaseCatalog {
     internal LauncherReleaseCatalog() => ApplyChannel();
 
     internal async Task CheckAsync() {
+        if (!ModLauncherUpdate.LauncherUpdatesEnabled) return;
         if (IsChecking) return;
         int generation = Interlocked.Increment(ref revision);
         var source = ModLauncherUpdate.PreferredUpdateSource();

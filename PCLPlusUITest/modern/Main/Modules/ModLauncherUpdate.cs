@@ -45,6 +45,9 @@ namespace PCL
 
         internal static bool AutomaticCheckEnabled => Settings.Get<bool>("ToolLauncherUpdateAutoCheck");
 
+        /// <summary>Beta3 基线封存：在线更新暂不提供，所有检查与安装入口统一停用。</summary>
+        internal const bool LauncherUpdatesEnabled = false;
+
         internal static UpdateChannel PreferredUpdateChannel()
             => Settings.Get<int>("ToolLauncherUpdateChannel") == 1 ? UpdateChannel.StableAndPrerelease : UpdateChannel.Stable;
         internal static bool ChangeUpdateChannel(int Value, Func<bool> Confirm)
@@ -272,6 +275,7 @@ namespace PCL
         }
         internal static void RequestSelectedUpdate(JObject release, UpdateSource source)
         {
+            if (!LauncherUpdatesEnabled) { ModMain.Hint("当前版本不提供在线更新。"); return; }
             if (Interlocked.CompareExchange(ref CheckRunning, 1, 0) != 0) { ModMain.Hint("正在检查或准备更新，请稍候……"); return; }
             JObject selected = (JObject)release.DeepClone();
             System.Threading.Tasks.Task.Run(() =>
