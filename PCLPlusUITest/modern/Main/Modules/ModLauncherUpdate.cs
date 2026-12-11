@@ -45,8 +45,8 @@ namespace PCL
 
         internal static bool AutomaticCheckEnabled => Settings.Get<bool>("ToolLauncherUpdateAutoCheck");
 
-        /// <summary>Beta3 基线封存：在线更新暂不提供，所有检查与安装入口统一停用。</summary>
-        internal const bool LauncherUpdatesEnabled = false;
+        /// <summary>在线更新总开关；Beta3 恢复更新能力。</summary>
+        internal const bool LauncherUpdatesEnabled = true;
 
         internal static UpdateChannel PreferredUpdateChannel()
             => Settings.Get<int>("ToolLauncherUpdateChannel") == 1 ? UpdateChannel.StableAndPrerelease : UpdateChannel.Stable;
