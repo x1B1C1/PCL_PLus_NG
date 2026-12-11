@@ -124,9 +124,6 @@ internal static class SchematicPreviewChecks
                 view.PanList.Children.Contains(row), "Closing the preview discarded the originating resource list.");
             CheckLayerBackdrop(instance, entries.Single());
             CheckModAssets(instance, folder);
-            main.PageChange(FormMain.PageType.Other, FormMain.PageSubType.OtherSchematics);
-            Native.Check(main.PageCurrent.Page == FormMain.PageType.Other && main.PageCurrentSub == FormMain.PageSubType.OtherSchematics,
-                "The More sidebar route did not admit the direct schematic manager.");
         } finally { FileTaskShell.CloseUnshownHosts(); }
     }
 

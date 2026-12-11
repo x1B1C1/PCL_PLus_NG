@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MPL-2.0
+﻿// SPDX-License-Identifier: MPL-2.0
 // Copyright (c) 2026 PCL Living Fork contributors.
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. If a copy of the MPL was not distributed with this
@@ -142,7 +142,7 @@ public sealed class GlassWindowBackdrop : IDisposable {
     }
 
     /// <summary>
-    /// How present the native backdrop is (0 hidden … 1 full), multiplied into every region's opacity. The backdrop is
+    /// How present the native backdrop is (0 hidden 鈥?1 full), multiplied into every region's opacity. The backdrop is
     /// drawn by a separate host window that Windows shows at once, while the WPF content needs a render pass; holding it
     /// at 0 until the content is up (startup, restore from minimized) and then fading it in keeps the blur from arriving
     /// before the interface.
@@ -427,7 +427,7 @@ public sealed class GlassWindowBackdrop : IDisposable {
         if (_appliedRegions is not null && _appliedRegions.SequenceEqual(pixels)) return;
         LastRegionError = 0;
         if (pixels.Length == 0) {
-            if (SetWindowRgn(_handle, 0, true) != 0) _appliedRegions = pixels;
+            if (ApplyWindowRegion(0) != 0) _appliedRegions = pixels;
             else LastRegionError = Marshal.GetLastWin32Error();
             return;
         }
@@ -453,7 +453,7 @@ public sealed class GlassWindowBackdrop : IDisposable {
                     DeleteObject(shape);
                 }
             }
-            if (SetWindowRgn(_handle, union, true) == 0) {
+            if (ApplyWindowRegion(union) == 0) {
                 LastRegionError = Marshal.GetLastWin32Error();
                 return;
             }
@@ -463,6 +463,16 @@ public sealed class GlassWindowBackdrop : IDisposable {
         } finally {
             if (union != 0) DeleteObject(union);
         }
+    }
+
+    private int ApplyWindowRegion(nint region) {
+#if SIDEBAR_PERF_PROBE
+        long started = GlassWindowRegionProbe.Begin();
+        try { return SetWindowRgn(_handle, region, true); }
+        finally { GlassWindowRegionProbe.End(started); }
+#else
+        return SetWindowRgn(_handle, region, true);
+#endif
     }
 
     private readonly record struct PixelRegion(int Left, int Top, int Right, int Bottom, int EllipseWidth, int EllipseHeight);
@@ -489,3 +499,4 @@ public sealed class GlassWindowBackdrop : IDisposable {
     [DllImport("gdi32.dll", SetLastError = true)] private static extern int CombineRgn(nint destination, nint source1, nint source2, int mode);
     [DllImport("gdi32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool DeleteObject(nint handle);
 }
+

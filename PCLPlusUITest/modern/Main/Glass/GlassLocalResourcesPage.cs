@@ -106,13 +106,6 @@ internal sealed class GlassLocalResourcesPage : ContentControl, IDisposable
             GlassPageLayout.ConfigureResourceToolbarAction((Button)button.Element, icon);
             controls.Children.Add(button.Element);
         }
-        if (kind == InstanceResourceKind.Schematics && instanceSource is null) {
-            var manager = (Button)Action("投影管理", () => _window.PageChange(new FormMain.PageStackData {
-                Page = FormMain.PageType.Other, Additional = _controller.Owner
-            }, FormMain.PageSubType.OtherSchematics)).Element;
-            GlassPageLayout.ConfigureResourceToolbarAction(manager, ModBase.Logo.IconButtonList);
-            controls.Children.Add(manager);
-        }
         var query = new TextBox();
         var search = new GlassSearchField(query, "", () => _controller?.SearchChanged());
         view.GetSearch = () => query.Text;

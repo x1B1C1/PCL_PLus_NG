@@ -47,10 +47,9 @@ public partial class FormMain
         else if (target.Page == PageType.Setup)
             subPage = ModModpackMode.NormalizeSetupPage(subPage == PageSubType.SetupLink ? PageSubType.SetupLaunch : subPage);
         else if (target.Page == PageType.Other) {
-            if (subPage is not (PageSubType.OtherHelp or PageSubType.OtherAbout or PageSubType.OtherTest or PageSubType.OtherSchematics or PageSubType.OtherLunar or PageSubType.OtherBedrock)) subPage = PageSubType.OtherAbout;
+            if (subPage is not (PageSubType.OtherHelp or PageSubType.OtherAbout or PageSubType.OtherTest or PageSubType.OtherLunar or PageSubType.OtherBedrock)) subPage = PageSubType.OtherAbout;
             if (!ShowMorePage(subPage))
-                subPage = ShowMorePage(PageSubType.OtherHelp) ? PageSubType.OtherHelp :
-                    ShowMorePage(PageSubType.OtherAbout) ? PageSubType.OtherAbout : PageSubType.OtherSchematics;
+                subPage = ShowMorePage(PageSubType.OtherHelp) ? PageSubType.OtherHelp : PageSubType.OtherAbout;
         }
 
         if (glassShell is null || !glassShell.OwnsPage(target, subPage)) {

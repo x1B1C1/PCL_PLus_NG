@@ -20,7 +20,7 @@ namespace PCLLF.Presentation.Windowing;
 
 public sealed partial class LegacyMainWindowController<TStack, TInstance, TAnimation>
     where TStack : class, ILegacyMainPageStack, new() where TInstance : class where TAnimation : struct {
-    private const string ForkReleaseHighlights = "- 相对 B1：LF 内核 1.6.0 → 1.6.2，资源浏览与 Java 管理同步更新\r\n- 更新源切换为 NG 仓库，版本与基线统一为 v1.0 Beta2\r\n- 修复资源页与工具栏的若干兼容问题";
+    private const string ForkReleaseHighlights = "- 相对 B1：LF 内核 1.6.0 → 1.6.2，资源浏览与 Java 管理同步更新\r\n- 更新源切换为 NG 仓库，版本与基线统一为 v1.0 Beta3\r\n- 修复资源页与工具栏的若干兼容问题";
     // The updater shares the completion of the session's one automatic release notice.
     private TaskCompletionSource<bool>? automaticUpdateLog;
     public bool ShouldAutoShowUpdateLog() => LegacyUpdateLogPrompt.ShouldShow(host.ReadString, host.UpdateLogIdentity());

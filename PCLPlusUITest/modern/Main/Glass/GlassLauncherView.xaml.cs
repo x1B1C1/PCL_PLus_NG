@@ -214,6 +214,9 @@ public partial class GlassLauncherView : UserControl, IDisposable
     public GlassLauncherView()
     {
         InitializeComponent();
+#if SIDEBAR_PERF_PROBE
+        GlassSidebarPerfProbe.Attach(this, NavigationSurface, BodyPresentation, BodyFrame);
+#endif
 #if !OFFICIAL_RELEASE
         DevelopmentBaseline.Text = "基线版本 " + global::PCL.ModBase.VersionWatermark;
         SplashVersion.Text = global::PCL.ModBase.VersionWatermark;
@@ -1016,6 +1019,7 @@ public partial class GlassLauncherView : UserControl, IDisposable
         GlassMaterial.SetWallpaperHost(NavigationSurface, null);
         GlassMaterial.SetDesktopBackdropEnabled(BodyFrame, source is null && GlassMaterial.GetDesktopBackdropEnabled(ShellRoot));
         ApplyPalette(_state.UseDarkText);
+        SidebarPaletteProbe.Capture(source, _state.UseDarkText);
         UpdateWallpaperClip();
     }
 

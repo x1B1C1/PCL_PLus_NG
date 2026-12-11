@@ -14,7 +14,6 @@ internal sealed partial class GlassShellIntegration
     private GlassHelpPage? _help;
     private GlassHelpDetailPage? _helpDetail;
     private FormMain.PageStackData? _helpDetailRoute;
-    private GlassSchematicManagerPage? _schematicManager;
     private GlassLunarModulePage? _lunarModule;
     private GlassBedrockModulePage? _bedrockModule;
     private const string LunarIcon = "M14.5,2.2 A9.8,9.8 0 1 0 21.8,12.4 A7.6,7.6 0 0 1 14.5,2.2 Z";
@@ -34,12 +33,6 @@ internal sealed partial class GlassShellIntegration
             _about ??= new GlassAboutPage();
             _about.Open();
             View.SetPageContent(_about);
-        }
-        else if (sub == Sub.OtherSchematics)
-        {
-            _schematicManager ??= new GlassSchematicManagerPage(_owner);
-            _schematicManager.Open(_owner.GlassPreviewState is null, _owner.PageCurrent.Additional as ModMinecraft.McInstance);
-            View.SetPageContent(_schematicManager);
         }
         else if (sub == Sub.OtherLunar)
         {
@@ -69,7 +62,6 @@ internal sealed partial class GlassShellIntegration
     {
         var items = new List<GlassSidebarItem>();
         if (FormMain.ShowMorePage(Sub.OtherHelp)) items.Add(Item("帮助", Sub.OtherHelp, GlassSidebarIcons.Help, refresh: true));
-        items.Add(Item("投影管理", Sub.OtherSchematics, ResourceBrowserCatalog.Find(Sub.DownloadDataPack)!.Icon));
         if (FormMain.ShowMorePage(Sub.OtherAbout)) items.Add(Item("关于与鸣谢", Sub.OtherAbout, GlassSidebarIcons.About));
         return items;
 

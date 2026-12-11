@@ -4,7 +4,7 @@ PCL_Plus 新一代独立底盘（NG）：
 
 ## 当前状态
 
-- 版本：PCL_Plus NG v1.0 Beta2（Beta 测试版）
+- 版本：PCL_Plus NG v1.0 Beta3（Beta 测试版）
 - LF 内核：`1.6.2`，作为独立 MPL-2.0 载荷接入
 
 ## 仓库结构
@@ -28,7 +28,7 @@ dist/                    本地构建产物（gitignore）
 dotnet build PCLPlusUITest/modern/Main/PCL-Living-Fork.Modern.csproj -c Release
 
 # 启动桩 + 载荷 + 单文件（输出到 src/dist）
-powershell -ExecutionPolicy Bypass -File PCLPlus.Bootstrap/build-payload.ps1 -ProductName "PCL_Plus NG v1.0 Beta2"
+powershell -ExecutionPolicy Bypass -File PCLPlus.Bootstrap/build-payload.ps1 -ProductName "PCL_Plus NG v1.0 Beta3"
 ```
 
 启动桩首次运行会把载荷释放到同目录的 `.pcl_cache`，之后走 `.verified` 快路径直接拉起主程序；组件缺失或损坏时才分配控制台做串行补全。
@@ -43,7 +43,7 @@ powershell -ExecutionPolicy Bypass -File PCLPlus.Bootstrap/build-payload.ps1 -Pr
 
 ### 为什么包里会有 `LivingPCL`？
 
-主程序程序集名必须保持 `LivingPCL`：OTA 自更新校验 `IsLivingExecutable` 依赖该名称，改名会导致更新被拒。对外显示名与产物名仍是 `PCL_Plus NG v1.0 Beta2`。
+主程序程序集名必须保持 `LivingPCL`：OTA 自更新校验 `IsLivingExecutable` 依赖该名称，改名会导致更新被拒。对外显示名与产物名仍是 `PCL_Plus NG v1.0 Beta3`。
 
 ### 为什么源码和上游这么像？
 

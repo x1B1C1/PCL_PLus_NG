@@ -73,7 +73,7 @@ internal sealed partial class GlassShellIntegration : IDisposable {
         return page is FormMain.PageType.Launch or FormMain.PageType.TaskManager or FormMain.PageType.Link or FormMain.PageType.ResourceDetail or FormMain.PageType.InstanceSelect ||
             IsBrowserRoute(page, subPage) || IsLocalResourceRoute(page, subPage) || IsJavaRoute(page, subPage, target.Additional) || IsWorkspaceRoute(page, subPage) ||
             page == FormMain.PageType.HelpDetail && target.Additional is object[] { Length: > 0 } args && args[0] is ModMain.HelpEntry ||
-            page == FormMain.PageType.Other && subPage is FormMain.PageSubType.OtherHelp or FormMain.PageSubType.OtherAbout or FormMain.PageSubType.OtherSchematics ||
+            page == FormMain.PageType.Other && subPage is FormMain.PageSubType.OtherHelp or FormMain.PageSubType.OtherAbout ||
             page == FormMain.PageType.Setup && subPage is FormMain.PageSubType.SetupUpdate or FormMain.PageSubType.SetupUI;
     }
     internal void RequestPageRefresh() => QueuePageRefresh();
@@ -91,14 +91,12 @@ internal sealed partial class GlassShellIntegration : IDisposable {
         _directPage?.Page == _owner.PageCurrent.Page &&
         (_activeResourceBrowser is not null || _activeResourceDetail is not null || _activeLocalResources is not null ||
             _helpDetail is not null || _directPage?.Page == FormMain.PageType.InstanceSelect ||
-            _directPage is (FormMain.PageType.Other, FormMain.PageSubType.OtherHelp or FormMain.PageSubType.OtherSchematics) ||
             _activeJava is GlassJavaManagementPage or GlassInstanceJavaPage || _activeWorkspacePage is IRefreshable);
     internal bool TryRefreshDirectPage() {
         if (!CanRefreshDirectPage) return false;
         if (_owner.IsDirectHomepage) RefreshHomepage();
         else if (_directPage?.Page == FormMain.PageType.InstanceSelect) _instanceSelection?.Reload(force: true);
         else if (_activeLocalResources is { } local) local.Refresh();
-        else if (_directPage is (FormMain.PageType.Other, FormMain.PageSubType.OtherSchematics)) _schematicManager?.Refresh();
         else if (_directPage is (FormMain.PageType.Other, FormMain.PageSubType.OtherHelp)) _help?.Reload();
         else if (_helpDetail is not null) _helpDetail.Reload();
         else if (_activeJava is GlassJavaManagementPage) ModJava.ManuallySearchJava();
@@ -109,8 +107,7 @@ internal sealed partial class GlassShellIntegration : IDisposable {
         return true;
     }
     internal bool CloseSchematicPreview() => _owner.PageCurrent.Page == _directPage?.Page &&
-        (_activeLocalResources?.CloseSchematicPreview() == true ||
-         _directPage is (FormMain.PageType.Other, FormMain.PageSubType.OtherSchematics) && _schematicManager?.ClosePreview() == true);
+        (_activeLocalResources?.CloseSchematicPreview() == true);
     internal bool HasDirectMessage => _directMessage is not null;
     internal bool CanPresentMessage => _modalLayer is not null && !_disposed;
 
@@ -353,7 +350,6 @@ internal sealed partial class GlassShellIntegration : IDisposable {
                 _activeResourceDetail?.Refresh();
                 if (_directPage?.Page == FormMain.PageType.InstanceSelect) _instanceSelection?.RefreshPalette();
                 _activeLocalResources?.PaletteChanged();
-                _schematicManager?.RefreshPalette();
                 _about?.RefreshPalette();
                 _help?.RefreshPalette();
                 _helpDetail?.RefreshPalette();
@@ -495,7 +491,6 @@ internal sealed partial class GlassShellIntegration : IDisposable {
         _activeLocalResources = null;
         _activeWorkspacePage = null;
         if (_directPage is (FormMain.PageType.Other, FormMain.PageSubType.OtherHelp)) _help?.Leave();
-        if (_directPage is (FormMain.PageType.Other, FormMain.PageSubType.OtherSchematics)) _schematicManager?.Leave();
         _helpDetail = null;
         _helpDetailRoute = null;
         LeaveJava();
@@ -529,7 +524,6 @@ internal sealed partial class GlassShellIntegration : IDisposable {
         (FormMain.PageType.InstanceSetup, _) => _activeLocalResources?.ActiveScroll,
         (FormMain.PageType.Other, FormMain.PageSubType.OtherHelp) => _help?.Scroll,
         (FormMain.PageType.Other, FormMain.PageSubType.OtherAbout) => _about?.Scroll,
-        (FormMain.PageType.Other, FormMain.PageSubType.OtherSchematics) => _schematicManager?.Scroll,
         (FormMain.PageType.HelpDetail, _) => _helpDetail?.Scroll,
         _ => null
     });
@@ -1240,7 +1234,6 @@ internal sealed partial class GlassShellIntegration : IDisposable {
         _instanceSelection?.Dispose();
         foreach (GlassLocalResourcesPage page in _localResources.Values) page.Dispose();
         _help?.Dispose();
-        _schematicManager?.Dispose();
         _javaCatalogue?.Dispose();
         _instanceJava?.Leave();
         CloseMultiplayer();

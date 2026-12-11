@@ -185,7 +185,7 @@ public partial class FormMain {
     internal bool HasOpenGlassDialog => glassShell?.HasOpenNativeDialog == true;
     internal void RefreshInstanceKeybindings() => (glassShell?.ActiveKeybindings ?? PageRight as PageInstanceKeybindings)?.RefreshBindings();
     internal void RefreshInstanceWorkspacePage(PageSubType route) => glassShell?.RequestPageRefresh();
-    internal static bool ShowMorePage(PageSubType sub) => sub == PageSubType.OtherSchematics || LauncherAppearanceSettings.HiddenForceShow || !Settings.Get<bool>(sub switch {
+    internal static bool ShowMorePage(PageSubType sub) => LauncherAppearanceSettings.HiddenForceShow || !Settings.Get<bool>(sub switch {
         PageSubType.OtherHelp => "UiHiddenOtherHelp",
         PageSubType.OtherAbout => "UiHiddenOtherAbout",
         _ => "UiHiddenOtherTest"
