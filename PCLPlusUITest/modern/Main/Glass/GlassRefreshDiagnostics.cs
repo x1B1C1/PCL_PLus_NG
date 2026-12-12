@@ -7,6 +7,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Windows.Media;
 
 namespace PCLLF.Wpf.Glass;
@@ -57,7 +58,51 @@ internal static class GlassRefreshDiagnostics
     private static long _paletteTicks;
     private static long _maxPalette;
 
+    // Stage4: substep timings. Keys are (stage, reason), so the same stage can be
+    // compared between Fallback and explicit event reasons without changing flow.
+    private static readonly Dictionary<(string Stage, RefreshReason Reason), SubstepAggregate> Substeps = new();
+    private static StreamWriter? _substepWriter;
+    private static int _substepRowsSinceFlush;
+    private static RefreshReason _currentReasons;
+
+    // Stage4b: cache-decision and invalidation counters. These are intentionally
+    // separate from Substeps: a hit has no SetRegions timer, so timing alone cannot
+    // tell whether an early return was profitable.
+    private static readonly Dictionary<(RefreshReason Reason, bool Hit), long> RegionCache = new();
+    private static readonly Dictionary<(RefreshReason Reason, bool Hit), long> WallpaperCache = new();
+    private static long _regionRailHits;
+    private static long _regionRailMisses;
+    private static long _regionEpochChanges;
+    private static long _wallpaperForcedWallpaper;
+    private static long _wallpaperForcedDpi;
+    private static long _wallpaperForcedWindow;
+    private static long _wallpaperForcedOther;
+    private static long _fallbackTicks;
+    private static long _fallbackFullRefreshes;
+    private static long _fallbackSuppressed;
+    private static long _faultDroppedRequests;
+    private static readonly ThreadLocal<List<SubstepScope>> ScopeStack = new(() => new List<SubstepScope>(16));
+
     internal static bool IsEnabled => Enabled;
+    internal static RefreshReason CurrentReasons => _currentReasons;
+
+    static GlassRefreshDiagnostics()
+    {
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => Flush();
+    }
+
+    /// <summary>Writes the periodic summaries on a graceful shutdown.</summary>
+    internal static void Flush()
+    {
+        if (!Enabled) return;
+        try
+        {
+            lock (Gate) WriteSummary();
+        }
+        catch
+        {
+        }
+    }
 
     internal static void OnRefreshRequested(RefreshReason reasons, bool forcePreferences)
     {
@@ -104,6 +149,9 @@ internal static class GlassRefreshDiagnostics
                 _maxBuild = Math.Max(_maxBuild, buildTicks);
                 _maxSetState = Math.Max(_maxSetState, setStateTicks);
                 _maxRefresh = Math.Max(_maxRefresh, totalTicks);
+                RecordSubstep("BuildState", reasons, buildTicks);
+                RecordSubstep("SetState", reasons, setStateTicks);
+                RecordSubstep("RefreshTotal", reasons, totalTicks);
                 foreach (RefreshReason reason in Split(reasons))
                 {
                     CompletedReasons[reason] = CompletedReasons.TryGetValue(reason, out long reasonCount) ? reasonCount + 1 : 1;
@@ -149,6 +197,87 @@ internal static class GlassRefreshDiagnostics
         return new PaletteScope(Stopwatch.GetTimestamp());
     }
 
+    internal static void BeginRefresh(RefreshReason reasons)
+    {
+        if (!Enabled) return;
+        _currentReasons = reasons;
+        ScopeStack.Value!.Clear();
+    }
+
+    internal static void EndRefresh()
+    {
+        if (!Enabled) return;
+        _currentReasons = RefreshReason.None;
+        ScopeStack.Value!.Clear();
+    }
+
+    internal static SubstepScope BeginSubstep(string stage, RefreshReason reasons)
+    {
+        if (!Enabled || reasons == RefreshReason.None) return SubstepScope.Disabled;
+        List<SubstepScope> stack = ScopeStack.Value!;
+        SubstepScope? parent = stack.Count == 0 ? null : stack[^1];
+        var scope = new SubstepScope(stage, reasons, parent, Stopwatch.GetTimestamp());
+        stack.Add(scope);
+        return scope;
+    }
+
+    private static void RecordSubstep(string stage, RefreshReason reasons, long ticks)
+    {
+        if (!Enabled || reasons == RefreshReason.None || ticks <= 0) return;
+        try
+        {
+            lock (Gate)
+            {
+                long now = Stopwatch.GetTimestamp();
+                foreach (RefreshReason reason in Split(reasons))
+                {
+                    var key = (stage, reason);
+                    if (!Substeps.TryGetValue(key, out SubstepAggregate? aggregate))
+                    {
+                        aggregate = new SubstepAggregate();
+                        Substeps[key] = aggregate;
+                    }
+                    aggregate.Add(ticks);
+                    WriteSubstepRow(now, stage, reason, ticks);
+                }
+            }
+        }
+        catch
+        {
+            // Diagnostics must never break the launcher.
+        }
+    }
+
+    private static void WriteSubstepRow(long ts, string stage, RefreshReason reason, long ticks)
+    {
+        try
+        {
+            Directory.CreateDirectory(Folder);
+            if (_substepWriter is null)
+            {
+                string path = Path.Combine(Folder, "refresh_substeps.csv");
+                FileInfo info = new(path);
+                if (info.Exists && info.Length > MaxCsvBytes) return;
+                _substepWriter = new StreamWriter(path, append: true, new UTF8Encoding(false));
+                if (info.Length == 0)
+                    _substepWriter.WriteLine("ts_ms,stage,reason,elapsed_ms");
+            }
+            _substepWriter.WriteLine(string.Join(",",
+                ToMilliseconds(ts).ToString("F3", CultureInfo.InvariantCulture),
+                stage,
+                reason.ToString(),
+                ToMilliseconds(ticks).ToString("F4", CultureInfo.InvariantCulture)));
+            if (++_substepRowsSinceFlush >= 64)
+            {
+                _substepWriter.Flush();
+                _substepRowsSinceFlush = 0;
+            }
+        }
+        catch
+        {
+        }
+    }
+
     private static void OnPalette(bool hit, long elapsedTicks)
     {
         if (!Enabled) return;
@@ -160,6 +289,106 @@ internal static class GlassRefreshDiagnostics
                 if (hit) _paletteHits++; else _paletteBuilds++;
                 _paletteTicks += elapsedTicks;
                 _maxPalette = Math.Max(_maxPalette, elapsedTicks);
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    internal static void RecordFallbackTick(bool fullRefresh)
+    {
+        if (!Enabled) return;
+        try
+        {
+            lock (Gate)
+            {
+                _fallbackTicks++;
+                if (fullRefresh) _fallbackFullRefreshes++;
+                else _fallbackSuppressed++;
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    internal static void RecordFaultDrop(RefreshReason reasons)
+    {
+        if (!Enabled) return;
+        try
+        {
+            lock (Gate) _faultDroppedRequests++;
+        }
+        catch
+        {
+        }
+    }
+
+    internal static void RecordRegionsDecision(bool hit, bool railAnimating)
+    {
+        if (!Enabled) return;
+        if (_currentReasons == RefreshReason.None) return;
+        try
+        {
+            lock (Gate)
+            {
+                RefreshReason reason = _currentReasons;
+                var key = (reason, hit);
+                RegionCache[key] = RegionCache.TryGetValue(key, out long count) ? count + 1 : 1;
+                if (railAnimating)
+                {
+                    if (hit) _regionRailHits++; else _regionRailMisses++;
+                }
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    internal static void RecordRegionEpochChange()
+    {
+        if (!Enabled) return;
+        try
+        {
+            lock (Gate) _regionEpochChanges++;
+        }
+        catch
+        {
+        }
+    }
+
+    internal static void RecordWallpaperDecision(bool hit)
+    {
+        if (!Enabled) return;
+        if (_currentReasons == RefreshReason.None) return;
+        try
+        {
+            lock (Gate)
+            {
+                RefreshReason reason = _currentReasons;
+                var key = (reason, hit);
+                WallpaperCache[key] = WallpaperCache.TryGetValue(key, out long count) ? count + 1 : 1;
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    internal static void RecordWallpaperForced(string cause)
+    {
+        if (!Enabled) return;
+        if (_currentReasons == RefreshReason.None) return;
+        try
+        {
+            lock (Gate)
+            {
+                if (cause == "wallpaper") _wallpaperForcedWallpaper++;
+                else if (cause == "dpi") _wallpaperForcedDpi++;
+                else if (cause == "window") _wallpaperForcedWindow++;
+                else _wallpaperForcedOther++;
             }
         }
         catch
@@ -250,11 +479,128 @@ internal static class GlassRefreshDiagnostics
             text.AppendLine("reason_" + reason + "_requested=" + requested);
             text.AppendLine("reason_" + reason + "_completed=" + completed);
         }
+        text.AppendLine("fallback_ticks=" + _fallbackTicks);
+        text.AppendLine("fallback_full_refreshes=" + _fallbackFullRefreshes);
+        text.AppendLine("fallback_suppressed=" + _fallbackSuppressed);
+        text.AppendLine("fault_dropped_requests=" + _faultDroppedRequests);
         text.AppendLine("top_changed_fields:");
         foreach (KeyValuePair<string, long> pair in SortChangedFields())
             text.AppendLine(pair.Key + "=" + pair.Value);
         File.WriteAllText(Path.Combine(Folder, "refresh_diag_summary.txt"), text.ToString(), new UTF8Encoding(false));
         WriteFallbackSummary();
+        WriteSubstepSummary();
+    }
+
+    private static void WriteSubstepSummary()
+    {
+        StringBuilder text = new();
+        text.AppendLine("stage,reason,count,avg_ms,p95_ms,max_ms,total_ms");
+
+        List<KeyValuePair<(string Stage, RefreshReason Reason), SubstepAggregate>> rows = new(Substeps);
+        rows.Sort((left, right) =>
+        {
+            int stage = string.CompareOrdinal(left.Key.Stage, right.Key.Stage);
+            return stage != 0 ? stage : left.Key.Reason.CompareTo(right.Key.Reason);
+        });
+
+        foreach (KeyValuePair<(string Stage, RefreshReason Reason), SubstepAggregate> pair in rows)
+        {
+            SubstepAggregate value = pair.Value;
+            text.AppendLine(string.Join(",",
+                pair.Key.Stage,
+                pair.Key.Reason.ToString(),
+                value.Count.ToString(CultureInfo.InvariantCulture),
+                ToMilliseconds(value.Count == 0 ? 0 : value.TotalTicks / value.Count).ToString("F4", CultureInfo.InvariantCulture),
+                ToMilliseconds(PercentileTicks(value.Samples, 0.95)).ToString("F4", CultureInfo.InvariantCulture),
+                ToMilliseconds(value.MaxTicks).ToString("F4", CultureInfo.InvariantCulture),
+                ToMilliseconds(value.TotalTicks).ToString("F4", CultureInfo.InvariantCulture)));
+        }
+
+        text.AppendLine();
+        text.AppendLine("fallback_only:");
+        text.AppendLine("stage,count,avg_ms,p95_ms,max_ms,total_ms");
+        foreach (KeyValuePair<(string Stage, RefreshReason Reason), SubstepAggregate> pair in rows)
+        {
+            if (pair.Key.Reason != RefreshReason.Fallback) continue;
+            SubstepAggregate value = pair.Value;
+            text.AppendLine(string.Join(",",
+                pair.Key.Stage,
+                value.Count.ToString(CultureInfo.InvariantCulture),
+                ToMilliseconds(value.Count == 0 ? 0 : value.TotalTicks / value.Count).ToString("F4", CultureInfo.InvariantCulture),
+                ToMilliseconds(PercentileTicks(value.Samples, 0.95)).ToString("F4", CultureInfo.InvariantCulture),
+                ToMilliseconds(value.MaxTicks).ToString("F4", CultureInfo.InvariantCulture),
+                ToMilliseconds(value.TotalTicks).ToString("F4", CultureInfo.InvariantCulture)));
+        }
+
+        if (_substepWriter is not null)
+        {
+            _substepWriter.Flush();
+            _substepRowsSinceFlush = 0;
+        }
+        AppendCacheSummary(text);
+        File.WriteAllText(Path.Combine(Folder, "refresh_substeps_summary.txt"), text.ToString(), new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(Folder, "refresh_cache_summary.txt"), BuildCacheSummary(), new UTF8Encoding(false));
+    }
+
+    private static void AppendCacheSummary(StringBuilder text)
+    {
+        text.AppendLine();
+        text.AppendLine("cache_decisions:");
+        text.AppendLine("kind,reason,hit,miss,hit_ratio");
+        foreach (RefreshReason reason in Enum.GetValues<RefreshReason>())
+        {
+            if (reason == RefreshReason.None) continue;
+            RegionCache.TryGetValue((reason, true), out long regionHit);
+            RegionCache.TryGetValue((reason, false), out long regionMiss);
+            WallpaperCache.TryGetValue((reason, true), out long wallpaperHit);
+            WallpaperCache.TryGetValue((reason, false), out long wallpaperMiss);
+            if (regionHit + regionMiss > 0)
+                text.AppendLine($"regions,{reason},{regionHit},{regionMiss},{(regionHit + regionMiss == 0 ? 0 : regionHit / (double)(regionHit + regionMiss)):F4}");
+            if (wallpaperHit + wallpaperMiss > 0)
+                text.AppendLine($"wallpaper,{reason},{wallpaperHit},{wallpaperMiss},{(wallpaperHit + wallpaperMiss == 0 ? 0 : wallpaperHit / (double)(wallpaperHit + wallpaperMiss)):F4}");
+        }
+        text.AppendLine("rails:");
+        text.AppendLine($"regions_rail_hits={_regionRailHits}");
+        text.AppendLine($"regions_rail_misses={_regionRailMisses}");
+        text.AppendLine($"regions_epoch_changes={_regionEpochChanges}");
+        text.AppendLine("forced_invalidations:");
+        text.AppendLine($"wallpaper={_wallpaperForcedWallpaper}");
+        text.AppendLine($"dpi={_wallpaperForcedDpi}");
+        text.AppendLine($"window={_wallpaperForcedWindow}");
+        text.AppendLine($"other={_wallpaperForcedOther}");
+    }
+
+    private static string BuildCacheSummary()
+    {
+        StringBuilder text = new();
+        text.AppendLine("region_cache:");
+        text.AppendLine("reason,hit,miss,hit_ratio");
+        foreach (RefreshReason reason in Enum.GetValues<RefreshReason>())
+        {
+            if (reason == RefreshReason.None) continue;
+            RegionCache.TryGetValue((reason, true), out long hit);
+            RegionCache.TryGetValue((reason, false), out long miss);
+            if (hit + miss == 0) continue;
+            text.AppendLine($"{reason},{hit},{miss},{(hit / (double)(hit + miss)):F4}");
+        }
+        text.AppendLine("wallpaper_cache:");
+        text.AppendLine("reason,hit,miss,hit_ratio");
+        foreach (RefreshReason reason in Enum.GetValues<RefreshReason>())
+        {
+            if (reason == RefreshReason.None) continue;
+            WallpaperCache.TryGetValue((reason, true), out long hit);
+            WallpaperCache.TryGetValue((reason, false), out long miss);
+            if (hit + miss == 0) continue;
+            text.AppendLine($"{reason},{hit},{miss},{(hit / (double)(hit + miss)):F4}");
+        }
+        text.AppendLine($"regions_rail_hits={_regionRailHits}");
+        text.AppendLine($"regions_rail_misses={_regionRailMisses}");
+        text.AppendLine($"regions_epoch_changes={_regionEpochChanges}");
+        text.AppendLine($"wallpaper_forced_wallpaper={_wallpaperForcedWallpaper}");
+        text.AppendLine($"wallpaper_forced_dpi={_wallpaperForcedDpi}");
+        text.AppendLine($"wallpaper_forced_window={_wallpaperForcedWindow}");
+        text.AppendLine($"wallpaper_forced_other={_wallpaperForcedOther}");
+        return text.ToString();
     }
 
     private static void WriteFallbackSummary()
@@ -393,6 +739,69 @@ internal static class GlassRefreshDiagnostics
 
     private static double ToMilliseconds(double stopwatchTicks) =>
         stopwatchTicks * 1000d / Stopwatch.Frequency;
+
+    private sealed class SubstepAggregate
+    {
+        internal long Count;
+        internal long TotalTicks;
+        internal long MaxTicks;
+        internal readonly List<long> Samples = new();
+
+        internal void Add(long ticks)
+        {
+            Count++;
+            TotalTicks += ticks;
+            MaxTicks = Math.Max(MaxTicks, ticks);
+            if (Samples.Count < 10000) Samples.Add(ticks);
+        }
+    }
+
+    internal sealed class SubstepScope : IDisposable
+    {
+        internal static readonly SubstepScope Disabled = new("", RefreshReason.None, null, 0, active: false);
+
+        private readonly string _stage;
+        private readonly RefreshReason _reasons;
+        private readonly SubstepScope? _parent;
+        private readonly long _started;
+        private readonly bool _active;
+        private long _childTicks;
+        private bool _disposed;
+
+        private SubstepScope(string stage, RefreshReason reasons, SubstepScope? parent, long started, bool active = true)
+        {
+            _stage = stage;
+            _reasons = reasons;
+            _parent = parent;
+            _started = started;
+            _active = active;
+        }
+
+        internal SubstepScope(string stage, RefreshReason reasons, SubstepScope? parent, long started)
+            : this(stage, reasons, parent, started, active: true)
+        {
+        }
+
+        internal void AddChild(long ticks)
+        {
+            if (_active) _childTicks += ticks;
+        }
+
+        public void Dispose()
+        {
+            if (!_active || _disposed) return;
+            _disposed = true;
+            List<SubstepScope> stack = ScopeStack.Value!;
+            if (stack.Count > 0 && ReferenceEquals(stack[^1], this)) stack.RemoveAt(stack.Count - 1);
+            long elapsed = Stopwatch.GetTimestamp() - _started;
+            _parent?.AddChild(elapsed);
+            RecordSubstep(_stage, _reasons, elapsed);
+            // Exclusive time = this scope minus its direct children. The parent
+            // still records raw elapsed time, so nested stages no longer double-count
+            // when the summary is read.
+            RecordSubstep(_stage + ".Exclusive", _reasons, Math.Max(0, elapsed - _childTicks));
+        }
+    }
 
     internal sealed class PaletteScope : IDisposable
     {

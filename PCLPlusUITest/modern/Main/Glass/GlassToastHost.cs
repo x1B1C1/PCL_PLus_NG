@@ -33,14 +33,16 @@ internal sealed class GlassToastHost : StackPanel, IDisposable {
     private bool _dark = true;
     private bool _disposed;
 
+    /// <summary>Raised when the visible toast set changes, including natural expiry.</summary>
+    internal event EventHandler? Changed;
+
     private sealed class Hint(GlassToastKind kind, long expiresAt) {
         internal GlassToastKind Kind { get; } = kind;
         internal long ExpiresAt { get; set; } = expiresAt;
         internal Toast? Current { get; set; }
     }
 
-    internal GlassToastHost() {
-        HorizontalAlignment = HorizontalAlignment.Right;
+    internal GlassToastHost() {        HorizontalAlignment = HorizontalAlignment.Right;
         VerticalAlignment = VerticalAlignment.Bottom;
         MaxWidth = ToastWidth;
         Margin = new Thickness(0, 0, InsetRight, InsetBottom);
@@ -88,6 +90,8 @@ internal sealed class GlassToastHost : StackPanel, IDisposable {
 
     internal void Refresh() {
         if (_disposed || _hints.Count == 0) return;
+        int beforeCount = _hints.Count;
+        int beforeChildren = Children.Count;
         long now = Environment.TickCount64;
         int shown = 0;
         foreach ((string text, Hint hint) in _hints.ToArray()) {
@@ -107,11 +111,19 @@ internal sealed class GlassToastHost : StackPanel, IDisposable {
             hint.Current.Enter();
             shown++;
         }
+        if (beforeCount > _hints.Count || beforeChildren > Children.Count) NotifyChanged();
+    }
+
+    private void NotifyChanged() {
+        if (_disposed) return;
+        Changed?.Invoke(this, EventArgs.Empty);
     }
 
     internal void DismissAll() {
+        bool hadAny = _hints.Count > 0 || Children.Count > 0;
         foreach (Hint hint in _hints.Values) hint.Current?.Leave();
         _hints.Clear();
+        if (hadAny) NotifyChanged();
     }
 
     private void Dismiss(string text, Hint hint) {

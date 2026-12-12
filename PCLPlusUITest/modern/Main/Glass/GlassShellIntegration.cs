@@ -45,6 +45,17 @@ internal sealed partial class GlassShellIntegration : IDisposable {
     private DispatcherOperation? _refreshOperation;
     private RefreshReason _pendingRefreshReasons;
     private bool _pendingForcePreferences;
+    private long _refreshRequestedAt;
+    private bool _refreshCoalesceRetry;
+    private long _lastMusicRefreshSignature;
+    private long _lastPageRefreshSignature;
+    private bool _pageRefreshDirty = true;
+    private long _lastFallbackSignature;
+    private bool _fallbackSignatureInitialized;
+    private int _fallbackTicksSinceFull;
+    private readonly RefreshReason _faultDropMask;
+    private readonly int _fallbackFullEvery;
+    private bool _lastRailAnimatingForRefresh;
     private GlassAccountWorkspace? _accountWorkspace;
     private readonly List<GlassFloatingAction> _extraButtons = new();
     private GlassFloatingAction? _taskButton, _backButton, _shutdownButton, _giveUpButton;
@@ -117,7 +128,11 @@ internal sealed partial class GlassShellIntegration : IDisposable {
 
     internal GlassShellIntegration(FormMain owner) {
         _owner = owner;
-        _refreshTimer = new DispatcherTimer(DispatcherPriority.Background, owner.Dispatcher) { Interval = TimeSpan.FromMilliseconds(200) };
+        _faultDropMask = ReadFaultDropMask();
+        _fallbackFullEvery = ReadFallbackFullEvery();
+        _refreshTimer = new DispatcherTimer(DispatcherPriority.Background, owner.Dispatcher) {
+            Interval = TimeSpan.FromMilliseconds(ReadFallbackInterval())
+        };
         _refreshTimer.Tick += OnRefreshTick;
         // Background music starts only once the startup splash is over (released in the refresh below).
         ModMusic.MusicHoldStart();
@@ -139,6 +154,8 @@ internal sealed partial class GlassShellIntegration : IDisposable {
         GlassMaterial.SetIsEnabled(_root, true);
         _toasts = new GlassToastHost();
         _toasts.SizeChanged += OnToastObstacleSizeChanged;
+        _toasts.Changed += OnToastChanged;
+        View.TitlesReleased += OnTitlesReleased;
         Panel.SetZIndex(_toasts, 20); _contentLayer.Children.Add(_toasts);
         InitializeModalLayer();
         {
@@ -189,8 +206,12 @@ internal sealed partial class GlassShellIntegration : IDisposable {
                 RefreshMusicButtonProgress();
                 _musicButton.RefreshVisibility();
                 QueueExtraLift();
+                RequestToastModalRefresh();
             };
-            _music.CardChanged += (_, _) => QueueExtraLift();
+            _music.CardChanged += (_, _) => {
+                QueueExtraLift();
+                RequestToastModalRefresh();
+            };
             // A click anywhere outside the player closes its one-shot parts (track list; the dock away from home).
             _owner.PreviewMouseDown += OnMusicOutsideClick;
         }
@@ -305,13 +326,33 @@ internal sealed partial class GlassShellIntegration : IDisposable {
 
     private void OnStartupInterfaceShown() {
         RevealBackdrop();
+        RequestRefresh(RefreshReason.Page);
         if (!_startupPreload) return;
         // Render the unobstructed workspace before the background threads enqueue their dialogs.
         _owner.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() => {
             if (!_disposed) GlassStartupPreload.MarkInterfaceShown();
         }));
     }
-    private void OnRefreshTick(object? sender, EventArgs args) => Refresh(false, RefreshReason.Fallback);
+    private void OnRefreshTick(object? sender, EventArgs args) => OnFallbackTick();
+
+    /// <summary>
+    /// The old 200 ms tick is now a low-frequency safety net: it does only a
+    /// cheap state comparison and falls through to a full Refresh only when an
+    /// event was missed. A periodic full tick is the final insurance against a
+    /// stale signature that itself misses a change.
+    /// </summary>
+    private void OnFallbackTick() {
+        if (_disposed || !_attached || _owner is null) return;
+        long signature = ComputeFallbackSignature();
+        bool changed = !_fallbackSignatureInitialized || signature != _lastFallbackSignature;
+        _fallbackTicksSinceFull++;
+        bool periodic = !changed && _fallbackFullEvery > 0 && _fallbackTicksSinceFull >= _fallbackFullEvery;
+        GlassRefreshDiagnostics.RecordFallbackTick(changed || periodic);
+        if (!changed && !periodic) return;
+        _fallbackTicksSinceFull = 0;
+        Refresh(false, RefreshReason.Fallback);
+    }
+
     private void OnInstanceSelectionChanged() => RequestRefresh(RefreshReason.Instance);
     private void OnAccountSessionChanged(object? sender, EventArgs args) => RequestRefresh(RefreshReason.Instance);
     private void OnLaunchProgressChanged(object? sender, LaunchProgressChangedEventArgs args) => RequestRefresh(RefreshReason.Launch);
@@ -320,23 +361,133 @@ internal sealed partial class GlassShellIntegration : IDisposable {
         RequestRefresh(RefreshReason.GameActivity);
     }
 
+    internal void RequestShellRefresh(RefreshReason reasons, bool forcePreferences = false) =>
+        RequestRefresh(reasons, forcePreferences);
+
+    private static int ReadFallbackInterval() {
+        return int.TryParse(Environment.GetEnvironmentVariable("PCL_REFRESH_FALLBACK_MS"), out int value) &&
+            value is >= 200 and <= 5000 ? value : 750;
+    }
+
+    private static int ReadFallbackFullEvery() {
+        return int.TryParse(Environment.GetEnvironmentVariable("PCL_REFRESH_FALLBACK_FULL_EVERY"), out int value) &&
+            value is >= 0 and <= 60 ? value : 12;
+    }
+
+    private static RefreshReason ReadFaultDropMask() {
+        string raw = Environment.GetEnvironmentVariable("PCL_REFRESH_FAULT_DROP") ?? "";
+        if (raw.Length == 0) return RefreshReason.None;
+        if (raw == "1" || string.Equals(raw, "all", StringComparison.OrdinalIgnoreCase))
+            return RefreshReason.Page | RefreshReason.Theme | RefreshReason.Instance | RefreshReason.GameActivity |
+                RefreshReason.ToastModal | RefreshReason.WindowState | RefreshReason.Launch;
+        RefreshReason mask = RefreshReason.None;
+        foreach (string part in raw.Split(new[] { ',', ';', '|', ' ' }, StringSplitOptions.RemoveEmptyEntries))
+            if (Enum.TryParse(part, ignoreCase: true, out RefreshReason reason)) mask |= reason;
+        return mask & ~RefreshReason.Fallback;
+    }
+
+    private long ComputeFallbackSignature() {
+        long hash = 1469598103934665603L;
+        hash = Mix(hash, (int)_owner.PageCurrent.Page);
+        hash = Mix(hash, (int)_owner.PageCurrentSub);
+        hash = Mix(hash, _owner.GlassPageCode);
+        hash = Mix(hash, _owner.WindowState.GetHashCode());
+        hash = Mix(hash, _owner.ActualWidth.GetHashCode());
+        hash = Mix(hash, _owner.ActualHeight.GetHashCode());
+        hash = Mix(hash, View.IsSplashing ? 1 : 0);
+        hash = Mix(hash, View.IsSplashLoading ? 1 : 0);
+        hash = Mix(hash, View.HoldsBackdrop ? 1 : 0);
+        hash = Mix(hash, View.IsAccountWorkspaceOpen ? 1 : 0);
+        hash = Mix(hash, View.IsClosing ? 1 : 0);
+        hash = Mix(hash, ModTheme.IsDarkTheme ? 1 : 0);
+        hash = HashText(hash, LauncherAccountSession.OfflineName);
+        hash = Mix(hash, LauncherAccountSession.MicrosoftSignedIn ? 1 : 0);
+        hash = HashText(hash, LauncherInstanceContext.Instance?.PathVersion);
+        hash = Mix(hash, ModWatcher.HasRunningMinecraft ? 1 : 0);
+        hash = Mix(hash, LauncherApplicationServices.IsLaunchActive() ? 1 : 0);
+        hash = Mix(hash, (int)ModMusic.MusicState);
+        hash = Mix(hash, ModMusic.MusicCount);
+        hash = HashText(hash, ModMusic.MusicCurrentPath);
+        hash = Mix(hash, _toasts?.Children.Count ?? 0);
+        hash = Mix(hash, _directMessage is null ? 0 : 1);
+        hash = Mix(hash, _lastActiveModal?.GetType().GetHashCode() ?? 0);
+        return hash;
+    }
+
+    private long ComputePageRefreshSignature() {
+        long hash = 1469598103934665603L;
+        hash = Mix(hash, (int)_owner.PageCurrent.Page);
+        hash = Mix(hash, (int)_owner.PageCurrentSub);
+        hash = Mix(hash, _owner.GlassPageCode);
+        hash = Mix(hash, _directPage?.Page.GetHashCode() ?? 0);
+        hash = Mix(hash, _directPage?.SubPage.GetHashCode() ?? 0);
+        hash = Mix(hash, View.IsTransitioning ? 1 : 0);
+        hash = Mix(hash, View.IsAwaitingSection ? 1 : 0);
+        return hash;
+    }
+
+    private long ComputeMusicRefreshSignature(bool crashReportOpen, bool pageChanged, bool motionBusy) {
+        long hash = 1469598103934665603L;
+        hash = Mix(hash, ModMusic.MusicCount);
+        hash = Mix(hash, (int)ModMusic.MusicState);
+        hash = HashText(hash, ModMusic.MusicCurrentPath);
+        hash = Mix(hash, (int)(Math.Clamp(ModMusic.MusicProgress, 0, 1) * 1000));
+        hash = Mix(hash, _music?.Ready == true ? 1 : 0);
+        hash = Mix(hash, _music?.OnHome == true ? 1 : 0);
+        hash = Mix(hash, _music?.IsMinimised == true ? 1 : 0);
+        hash = Mix(hash, _music?.IsCardOpen == true ? 1 : 0);
+        hash = Mix(hash, crashReportOpen ? 1 : 0);
+        hash = Mix(hash, pageChanged ? 1 : 0);
+        hash = Mix(hash, motionBusy ? 1 : 0);
+        hash = Mix(hash, Settings.Get<bool>("UiMusicVisualizerEnabled") ? 1 : 0);
+        hash = Mix(hash, Settings.Get<int>("UiMusicVisualizerStyle"));
+        return hash;
+    }
+
+    private static long Mix(long hash, long value) => unchecked((hash ^ value) * 1099511628211L);
+
+    private static long HashText(long hash, string? text) {
+        if (text is null) return Mix(hash, 0);
+        for (int index = 0; index < text.Length; index++) hash = Mix(hash, text[index]);
+        return Mix(hash, text.Length);
+    }
+
     /// <summary>
     /// Queues one coalesced refresh for the next dispatcher turn. Never calls
     /// Refresh synchronously, so callers may run from any UI event.
     /// </summary>
     private void RequestRefresh(RefreshReason reasons, bool forcePreferences = false) {
         if (_disposed || !_attached || reasons == RefreshReason.None) return;
+        if (_faultDropMask != RefreshReason.None) {
+            RefreshReason dropped = reasons & _faultDropMask;
+            if (dropped != RefreshReason.None) GlassRefreshDiagnostics.RecordFaultDrop(dropped);
+            reasons &= ~_faultDropMask;
+            if (reasons == RefreshReason.None) return;
+        }
         // GameActivity and some instance events can originate off the UI thread.
         if (!_owner.Dispatcher.CheckAccess()) {
             _owner.Dispatcher.BeginInvoke(DispatcherPriority.Background,
                 new Action(() => RequestRefresh(reasons, forcePreferences)));
             return;
         }
+        if ((reasons & (RefreshReason.Page | RefreshReason.Instance | RefreshReason.Launch |
+            RefreshReason.GameActivity | RefreshReason.Theme | RefreshReason.ToastModal)) != 0)
+            _pageRefreshDirty = true;
         _pendingRefreshReasons |= reasons;
         _pendingForcePreferences |= forcePreferences;
+        DispatcherPriority priority = IsHighPriority(reasons) ? DispatcherPriority.Render : DispatcherPriority.Background;
+        if (_refreshOperation is { Status: DispatcherOperationStatus.Pending } pending &&
+            priority == DispatcherPriority.Render && (int)pending.Priority < (int)priority) {
+            // A window/DPI event must not wait behind a background refresh request.
+            pending.Abort();
+            _refreshOperation = null;
+        }
         if (_refreshOperation is { Status: DispatcherOperationStatus.Pending or DispatcherOperationStatus.Executing }) return;
-        _refreshOperation = _owner.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(DispatchRequestedRefresh));
+        if (_refreshOperation is null) _refreshRequestedAt = Environment.TickCount64;
+        _refreshOperation = _owner.Dispatcher.BeginInvoke(priority, new Action(DispatchRequestedRefresh));
     }
+
+    private static bool IsHighPriority(RefreshReason reasons) => (reasons & RefreshReason.WindowState) != 0;
 
     private void RequestToastModalRefresh() {
         // Toast/modal presentation can be triggered by an error logged during
@@ -354,6 +505,17 @@ internal sealed partial class GlassShellIntegration : IDisposable {
         _pendingRefreshReasons = RefreshReason.None;
         _pendingForcePreferences = false;
         if (reasons == RefreshReason.None) return;
+        // Coalesce the burst of events a single frame produces (page + palette +
+        // modal) into one refresh. Window/DPI work bypasses the wait.
+        if (!_refreshCoalesceRetry && !IsHighPriority(reasons) &&
+            Environment.TickCount64 - _refreshRequestedAt < 16) {
+            _refreshCoalesceRetry = true;
+            _pendingRefreshReasons |= reasons;
+            _pendingForcePreferences |= forcePreferences;
+            _refreshOperation = _owner.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(DispatchRequestedRefresh));
+            return;
+        }
+        _refreshCoalesceRetry = false;
         if (_isRefreshing) {
             // A nested dispatcher turn may observe an in-flight Refresh. Keep the
             // reasons for the next turn instead of dropping or re-entering it.
@@ -370,6 +532,7 @@ internal sealed partial class GlassShellIntegration : IDisposable {
         GlassRefreshDiagnostics.OnRefreshRequested(triggerReasons, forcePreferences);
         if (_disposed || !_attached || !_owner.IsLoaded || _isRefreshing || ((!CanRenderWindow || _windowResizing) && !forcePreferences)) return;
         _isRefreshing = true;
+        GlassRefreshDiagnostics.BeginRefresh(triggerReasons);
         try {
             _owner.Opacity = 1;
             double opacityMultiplier = Math.Clamp(Settings.Get<int>("UiPanelOpacity") / 1000d, 0, 1);
@@ -399,11 +562,26 @@ internal sealed partial class GlassShellIntegration : IDisposable {
                     app.Resources[typeof(ToolTip)] = tipStyle;
                 }
             }
-            if (_owner.GlassPreviewState is not null) View.SetState(_owner.GlassPreviewState());
-            else if (_runtime is not null) { _runtime.UseDarkText = !darkTheme; _runtime.Refresh(triggerReasons); }
-            RefreshWallpaper(forcePreferences);
-            RefreshNavigation();
-            bool pageChanged = ShowDirectPage((_owner.PageCurrent.Page, _owner.PageCurrentSub));
+            if (_owner.GlassPreviewState is not null)
+            {
+                using (GlassRefreshDiagnostics.BeginSubstep("View.SetState", triggerReasons))
+                    View.SetState(_owner.GlassPreviewState());
+            }
+            else if (_runtime is not null)
+            {
+                using (GlassRefreshDiagnostics.BeginSubstep("Runtime.Refresh", triggerReasons))
+                {
+                    _runtime.UseDarkText = !darkTheme;
+                    _runtime.Refresh(triggerReasons);
+                }
+            }
+            using (GlassRefreshDiagnostics.BeginSubstep("RefreshWallpaper", triggerReasons))
+                RefreshWallpaper(forcePreferences);
+            using (GlassRefreshDiagnostics.BeginSubstep("RefreshNavigation", triggerReasons))
+                RefreshNavigation();
+            bool pageChanged;
+            using (GlassRefreshDiagnostics.BeginSubstep("ShowDirectPage", triggerReasons))
+                pageChanged = ShowDirectPage((_owner.PageCurrent.Page, _owner.PageCurrentSub));
             RefreshHeaderVisibility();
             bool pagePending = View.IsAwaitingSection;
             bool motionBusy = View.IsTransitioning || PCLLF.Wpf.Motion.SmoothScroll.IsScrolling;
@@ -426,7 +604,8 @@ internal sealed partial class GlassShellIntegration : IDisposable {
                 if (_directPage is (FormMain.PageType.Setup, FormMain.PageSubType.SetupUI)) _personalizationPage?.RefreshPalette();
                 _directMessage?.RefreshPalette();
             }
-            RefreshModalState();
+            using (GlassRefreshDiagnostics.BeginSubstep("RefreshModal", triggerReasons))
+                RefreshModalState();
             if (View.IsAccountWorkspaceOpen) _accountWorkspace?.Refresh();
             foreach (var action in _extraButtons) {
                 action.SetBackdropSuspended(pageChanged || pagePending || motionBusy);
@@ -435,28 +614,47 @@ internal sealed partial class GlassShellIntegration : IDisposable {
                 action.RefreshProgress();
             }
             if (_music is not null) {
-                // The player arrives once loading is over (never over the splash); so does the music.
-                bool ready = !View.IsSplashing && !View.HoldsBackdrop;
-                if (ready && !_music.Ready) ModMusic.MusicReleaseStart();
-                _music.Ready = ready;
-                _music.OnHome = _owner.GlassPageCode == (int)FormMain.PageType.Launch;
-                _music.Refresh(updateDetails: !crashReportOpen && !pageChanged && !motionBusy);
-                _musicButton?.SetIcon(ModMusic.MusicState == ModMusic.MusicStates.Pause ? ModBase.Logo.IconPlay : ModBase.Logo.IconMusic);
-                RefreshMusicButtonProgress();
-                RefreshAudioVisualization();
-                if (!motionBusy) UpdateExtraLift();
+                using (GlassRefreshDiagnostics.BeginSubstep("RefreshMusic", triggerReasons))
+                {
+                    long musicSignature = ComputeMusicRefreshSignature(crashReportOpen, pageChanged, motionBusy);
+                    if (musicSignature != _lastMusicRefreshSignature) {
+                        _lastMusicRefreshSignature = musicSignature;
+                        // The player arrives once loading is over (never over the splash); so does the music.
+                        bool ready = !View.IsSplashing && !View.HoldsBackdrop;
+                        if (ready && !_music.Ready) ModMusic.MusicReleaseStart();
+                        _music.Ready = ready;
+                        _music.OnHome = _owner.GlassPageCode == (int)FormMain.PageType.Launch;
+                        _music.Refresh(updateDetails: !crashReportOpen && !pageChanged && !motionBusy);
+                        _musicButton?.SetIcon(ModMusic.MusicState == ModMusic.MusicStates.Pause ? ModBase.Logo.IconPlay : ModBase.Logo.IconMusic);
+                        RefreshMusicButtonProgress();
+                        RefreshAudioVisualization();
+                        if (!motionBusy) UpdateExtraLift();
+                    }
+                }
             }
             if (!pageChanged && !crashReportOpen && !motionBusy) {
-                RefreshJava();
-                _activeResourceBrowser?.Refresh();
-                _activeResourceDetail?.Refresh();
-                if (_directPage?.Page == FormMain.PageType.Launch) _homePage?.RefreshAppearance();
-                if (_directPage?.Page == FormMain.PageType.TaskManager) RefreshTaskManager();
-                if (_directPage?.Page == FormMain.PageType.Link) _terracottaPage?.Refresh();
-                if (_directPage is (FormMain.PageType.Setup, FormMain.PageSubType.SetupUpdate)) _updatePage?.Refresh();
-                if (_directPage is (FormMain.PageType.Setup, FormMain.PageSubType.SetupUI)) _personalizationPage?.Refresh();
+                long pageSignature = ComputePageRefreshSignature();
+                if (!_pageRefreshDirty && pageSignature == _lastPageRefreshSignature) {
+                    // Same page and same shell-visible page state: the page's own
+                    // data loaders already reported their changes via RequestRefresh.
+                } else {
+                    _pageRefreshDirty = false;
+                    _lastPageRefreshSignature = pageSignature;
+                    using (GlassRefreshDiagnostics.BeginSubstep("PageRefresh", triggerReasons))
+                    {
+                        RefreshJava();
+                        _activeResourceBrowser?.Refresh();
+                        _activeResourceDetail?.Refresh();
+                        if (_directPage?.Page == FormMain.PageType.Launch) _homePage?.RefreshAppearance();
+                        if (_directPage?.Page == FormMain.PageType.TaskManager) RefreshTaskManager();
+                        if (_directPage?.Page == FormMain.PageType.Link) _terracottaPage?.Refresh();
+                        if (_directPage is (FormMain.PageType.Setup, FormMain.PageSubType.SetupUpdate)) _updatePage?.Refresh();
+                        if (_directPage is (FormMain.PageType.Setup, FormMain.PageSubType.SetupUI)) _personalizationPage?.Refresh();
+                    }
+                }
             }
-            RefreshToasts();
+            using (GlassRefreshDiagnostics.BeginSubstep("RefreshToasts", triggerReasons))
+                RefreshToasts();
             if (View.IsSplashing) {
                 // Restoring a valid selection skips the full instance list scan. Wait for the launch page's
                 // initial selection and its page; updates and custom homepage content can arrive later.
@@ -471,11 +669,18 @@ internal sealed partial class GlassShellIntegration : IDisposable {
                 if (ready) View.CompleteSplash();
                 if (View.IsSplashLoading) GlassStartupPreload.Step();
             }
-            RefreshRegions();
+            using (GlassRefreshDiagnostics.BeginSubstep("RefreshRegions", triggerReasons))
+                RefreshRegions();
         } catch (Exception error) {
             // Keep the shell alive during a page's transient replacement; original operation failures retain their own feedback.
             Logger.Warn(error, "刷新玻璃界面状态失败");
-        } finally { _isRefreshing = false; }
+        } finally {
+            _lastFallbackSignature = ComputeFallbackSignature();
+            _fallbackSignatureInitialized = true;
+            _lastRailAnimatingForRefresh = View.IsRailAnimating;
+            GlassRefreshDiagnostics.EndRefresh();
+            _isRefreshing = false;
+        }
     }
     // The page actually displayed: sub-page switches (e.g. 模组 → 资源包) assign PageRight first and place the page
     // into PanMainRight ~130 ms later, so following PageRight alone would animate the old content and then pop.
@@ -707,6 +912,7 @@ internal sealed partial class GlassShellIntegration : IDisposable {
         if (path.Length > 0) Settings.Set("UiBackgroundMode", 0);
         LauncherAppearanceSettings.BackgroundRefresh(false, false);
         RefreshWallpaper(true);
+        RequestRefresh(RefreshReason.Theme, forcePreferences: true);
     }
 
     private void ClearWallpaper() => SetWallpaperSelection("");
@@ -831,6 +1037,13 @@ internal sealed partial class GlassShellIntegration : IDisposable {
         return result;
     }
     private void OnRegionsChanged(object? sender, EventArgs args) {
+        bool railAnimating = View.IsRailAnimating;
+        if (railAnimating != _lastRailAnimatingForRefresh) {
+            _lastRailAnimatingForRefresh = railAnimating;
+            // Animation start/end changes the clip and overlay geometry; the
+            // continuous frames are handled by RefreshRegions directly.
+            RequestToastModalRefresh();
+        }
         RefreshRegions();
         UpdateToastPlacement();
     }
@@ -851,11 +1064,19 @@ internal sealed partial class GlassShellIntegration : IDisposable {
 
     private PCLLF.Wpf.Motion.SpringMotion? _backdropPresence;
     private bool _revealQueued;
+    private IReadOnlyList<GlassWindowRegion> _lastRefreshSurfaces = Array.Empty<GlassWindowRegion>();
+    private IReadOnlyList<GlassWindowRegion> _lastRefreshDesktop = Array.Empty<GlassWindowRegion>();
+    private bool _lastRefreshRailAnimating;
+    private bool _lastRefreshReserveInset;
+    private int _refreshRegionEpoch;
+    private int _lastRefreshRegionEpoch;
 
     // Minimizing hides the native blur at once; restoring brings the interface back first and fades the blur in after
     // it (Windows would otherwise show the separate backdrop window before WPF has redrawn the content).
     private void OnWindowLocationChanged(object? sender, EventArgs args) => QueueWorkAreaCheck();
     private void OnWindowDpiChanged(object sender, DpiChangedEventArgs args) {
+        _refreshRegionEpoch++;
+        GlassRefreshDiagnostics.RecordRegionEpochChange();
         RequestRefresh(RefreshReason.WindowState);
         QueueWorkAreaCheck();
     }
@@ -944,19 +1165,55 @@ internal sealed partial class GlassShellIntegration : IDisposable {
     }
     private void RefreshRegions() {
         if (View.ActualWidth <= 0 || View.ActualHeight <= 0) return;
-        var surfaces = View.GetSurfaceRegions();
+        IReadOnlyList<GlassWindowRegion> surfaces;
+        IReadOnlyList<GlassWindowRegion> desktop;
+        bool railAnimating;
+        bool reserveInset;
+        using (GlassRefreshDiagnostics.BeginSubstep("RefreshRegions.Key", GlassRefreshDiagnostics.CurrentReasons))
+        {
+            surfaces = View.GetSurfaceRegions();
+            desktop = View.GetDesktopBackdropRegions();
+            railAnimating = View.IsRailAnimating;
+            reserveInset = railAnimating && View.LeftExpansionAllowance > 0;
+        }
+        bool hit;
+        using (GlassRefreshDiagnostics.BeginSubstep("RefreshRegions.Compare", GlassRefreshDiagnostics.CurrentReasons))
+        {
+            hit = _lastRefreshRegionEpoch == _refreshRegionEpoch
+                && _lastRefreshRailAnimating == railAnimating && _lastRefreshReserveInset == reserveInset
+                && SameRegions(_lastRefreshSurfaces, surfaces) && SameRegions(_lastRefreshDesktop, desktop);
+        }
+        GlassRefreshDiagnostics.RecordRegionsDecision(hit, railAnimating);
+        if (hit) return;
+        _lastRefreshRegionEpoch = _refreshRegionEpoch;
+        _lastRefreshSurfaces = surfaces;
+        _lastRefreshDesktop = desktop;
+        _lastRefreshRailAnimating = railAnimating;
+        _lastRefreshReserveInset = reserveInset;
         // Exclude the wallpaper panel from native sampling while retaining rail Acrylic.
-        _backdrop?.SetRegions(View.GetDesktopBackdropRegions(),
-            reserveLeftInset: View.IsRailAnimating && View.LeftExpansionAllowance > 0);
-        // GDI regions have one-bit edges. Keep only the gap out of the native hit envelope;
-        // the layered window's antialiased alpha mask owns its rounded outer edge.
-        _windowRegion?.SetRegions(View.GetWindowHitRegions().Select(surface => surface with { CornerRadius = 0 }));
+        using (GlassRefreshDiagnostics.BeginSubstep("RefreshRegions.SetRegions", GlassRefreshDiagnostics.CurrentReasons))
+        {
+            _backdrop?.SetRegions(desktop, reserveLeftInset: reserveInset);
+            // GDI regions have one-bit edges. Keep only the gap out of the native hit envelope;
+            // the layered window's antialiased alpha mask owns its rounded outer edge.
+            _windowRegion?.SetRegions(View.GetWindowHitRegions().Select(surface => surface with { CornerRadius = 0 }));
+        }
         if (surfaces.Count < 2) return;
         Rect rail = surfaces[0].Bounds;
         Rect body = surfaces[1].Bounds;
         Rect controls = surfaces.Count > 2 ? surfaces[2].Bounds : new Rect(body.Right, body.Top, 0, 0);
-        UpdateResizeGrips(rail, body, controls);
+        using (GlassRefreshDiagnostics.BeginSubstep("RefreshRegions.ResizeGrips", GlassRefreshDiagnostics.CurrentReasons))
+            UpdateResizeGrips(rail, body, controls);
     }
+    private static bool SameRegions(IReadOnlyList<GlassWindowRegion> left, IReadOnlyList<GlassWindowRegion> right)
+    {
+        if (ReferenceEquals(left, right)) return true;
+        if (left.Count != right.Count) return false;
+        for (int index = 0; index < left.Count; index++)
+            if (left[index] != right[index]) return false;
+        return true;
+    }
+
     private void UpdateResizeGrips(Rect rail, Rect body, Rect controls) {
         if (_resizeParts[0] is null) return;
         const double corner = 12, edge = 5, controlsCorner = 6;
@@ -1007,6 +1264,8 @@ internal sealed partial class GlassShellIntegration : IDisposable {
         return true;
     }
     private void OnToastObstacleSizeChanged(object sender, SizeChangedEventArgs args) => UpdateToastPlacement();
+    private void OnToastChanged(object? sender, EventArgs args) => RequestToastModalRefresh();
+    private void OnTitlesReleased(object? sender, EventArgs args) => RequestRefresh(RefreshReason.Page);
     private void UpdateToastPlacement() {
         if (_disposed || _toasts is null || _toasts.Children.Count == 0 || !_contentLayer.IsLoaded || !View.IsLoaded ||
             _contentLayer.ActualWidth <= 0 || _contentLayer.ActualHeight <= 0) return;
@@ -1332,6 +1591,7 @@ internal sealed partial class GlassShellIntegration : IDisposable {
         View.MinimizeRequested -= OnMinimize; View.CloseRequested -= OnClose;
         View.DragRequested -= OnDrag;
         View.RegionsChanged -= OnRegionsChanged;
+        View.TitlesReleased -= OnTitlesReleased;
         _owner.StateChanged -= OnWindowStateChanged;
         _owner.IsVisibleChanged -= OnWindowVisibilityChanged;
         _owner.LocationChanged -= OnWindowLocationChanged;

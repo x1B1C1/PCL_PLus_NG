@@ -60,7 +60,7 @@ namespace PCL
         }
         private void UpgradeSub(int LastVersionCode) => Controller.Upgrade(LastVersionCode);
         private void DowngradeSub(int LastVersionCode) => Controller.Downgrade(LastVersionCode);
-        private void FormMain_Closing(object sender, CancelEventArgs e) { e.Cancel = true; EndProgram(true); }
+        private void FormMain_Closing(object sender, CancelEventArgs e) { PCLLF.Wpf.Glass.GlassRefreshDiagnostics.Flush(); e.Cancel = true; EndProgram(true); }
         public void EndProgram(bool SendWarning) {
             if (MmcLaunch.KeepAliveWhileSessionsFinish()) { Hidden = true; return; }
             Controller.EndProgram(SendWarning);

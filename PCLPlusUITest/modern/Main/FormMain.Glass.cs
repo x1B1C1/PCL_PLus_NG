@@ -144,7 +144,7 @@ public partial class FormMain {
         glassShell = new GlassShellIntegration(this);
     }
     private void AttachGlassShell() => glassShell?.Attach();
-    internal void RefreshGlassShell() => glassShell?.Refresh(true, RefreshReason.Fallback);
+    internal void RefreshGlassShell() => glassShell?.RequestShellRefresh(RefreshReason.WindowState, forcePreferences: true);
     internal void PrepareWorkspacePage(PageType page) => glassShell?.PrepareWorkspacePage(page);
     internal void RefreshJavaPages() => glassShell?.RefreshJavaPages();
     internal bool TryShowGlassHint(string text, ModMain.HintType type) => glassShell?.ShowHint(text, type) == true;

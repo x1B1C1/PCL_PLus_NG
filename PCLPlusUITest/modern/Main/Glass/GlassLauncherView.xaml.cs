@@ -96,6 +96,9 @@ public partial class GlassLauncherView : UserControl, IDisposable
     private readonly RectangleGeometry _bodyContentClip = new();
     private readonly RectangleGeometry _controlsWallpaperClip = new();
     private (Rect Body, Rect Cutout, double BodyRadius, double CutoutRadius, Rect Dock)? _lastBodyClipKey;
+    private (Rect Viewport, Size Main, Size Body, Size Content, Size Controls, double BodyRadius,
+        double ControlsRadius, bool FrostVisible, bool MusicDock, bool Visible)? _lastWallpaperClipKey;
+    private IReadOnlyList<GlassWindowRegion> _lastWallpaperClipRegions = Array.Empty<GlassWindowRegion>();
     // The body's notch under the window buttons (BodyFrame coordinates); the splash cuts it too, so the buttons' own
     // frosted slice looks the same during the splash and after it (no jump when the normal clip takes over).
     private (Rect Rect, double Radius)? _controlsCutout;
@@ -128,6 +131,7 @@ public partial class GlassLauncherView : UserControl, IDisposable
     public event EventHandler BackRequested;
     public event EventHandler DragRequested;
     public event EventHandler RegionsChanged;
+    public event EventHandler TitlesReleased;
     public event Action<bool> DependencyCheckChanged;
     public event Action<bool> AutoFillChanged;
     public event Action<int> NavigationRequested;
@@ -475,6 +479,7 @@ public partial class GlassLauncherView : UserControl, IDisposable
         if (!_titlesPending) return;
         _titlesPending = false;
         ApplyTitles();
+        TitlesReleased?.Invoke(this, EventArgs.Empty);
     }
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Geometry> FrozenGlyphCache = new(StringComparer.Ordinal);
@@ -1149,6 +1154,7 @@ public partial class GlassLauncherView : UserControl, IDisposable
     private void ApplyPalette(bool darkText)
     {
         using var paletteTrace = GlassRefreshDiagnostics.BeginPalette();
+        using var paletteTotal = GlassRefreshDiagnostics.BeginSubstep("ApplyPalette.Total", GlassRefreshDiagnostics.CurrentReasons);
         bool highContrast = SystemParameters.HighContrast;
         bool wallpaper = WallpaperImage.Source != null;
         bool desktop = GlassMaterial.GetDesktopBackdropEnabled(ShellRoot);
@@ -1163,11 +1169,14 @@ public partial class GlassLauncherView : UserControl, IDisposable
         if (_lastPalette == paletteKey)
         {
             paletteTrace.MarkHit();
-            UpdateWallpaperClip();
+            UpdatePaletteWallpaperClip();
             return;
         }
-        _blendPalette = _lastPalette is { HighContrast: false } old && old.DarkText != darkText && !highContrast &&
-            !ShouldSnapMotion && IsVisible && !HoldsBackdrop && !IsClosing && ThemeTransition.CanBlendPalette;
+        using (GlassRefreshDiagnostics.BeginSubstep("ApplyPalette.ThemeTransition", GlassRefreshDiagnostics.CurrentReasons))
+        {
+            _blendPalette = _lastPalette is { HighContrast: false } old && old.DarkText != darkText && !highContrast &&
+                !ShouldSnapMotion && IsVisible && !HoldsBackdrop && !IsClosing && ThemeTransition.CanBlendPalette;
+        }
         _lastPalette = paletteKey;
         ThemeToggleGlyph.Data = (Geometry)Resources[darkText ? "IconThemeMoon" : "IconThemeSun"];
         string themeAction = darkText ? "切换到深色主题" : "切换到浅色主题";
@@ -1196,7 +1205,7 @@ public partial class GlassLauncherView : UserControl, IDisposable
             WorkspaceSurface.Background = SystemColors.WindowBrush;
             ContextStrip.Background = SystemColors.WindowBrush;
             SetHomeTextShadow(false);
-            UpdateWallpaperClip();
+            UpdatePaletteWallpaperClip();
             return;
         }
         NavigationSurface.TintOpacity = wallpaper ? 1 : .48;
@@ -1242,6 +1251,13 @@ public partial class GlassLauncherView : UserControl, IDisposable
         WindowControlsBodyFrostBase.Background = BodyFrame.Background;
         WindowControlsBodyFrostBase.BorderBrush = (Brush)Resources["GlassOutlineBrush"];
         WindowControlsBodyFrostBase.BorderThickness = new Thickness(0, 1, 1, 0);
+        UpdatePaletteWallpaperClip();
+    }
+
+    private void UpdatePaletteWallpaperClip()
+    {
+        using var scope = GlassRefreshDiagnostics.BeginSubstep("ApplyPalette.UpdateWallpaperClip",
+            GlassRefreshDiagnostics.CurrentReasons);
         UpdateWallpaperClip();
     }
 
@@ -1270,6 +1286,8 @@ public partial class GlassLauncherView : UserControl, IDisposable
 
     private void SetBrush(string key, Color newColor)
     {
+        using var scope = GlassRefreshDiagnostics.BeginSubstep("ApplyPalette.SetBrush",
+            GlassRefreshDiagnostics.CurrentReasons);
         var old = Resources[key] as SolidColorBrush;
         var next = ThemeTransition.BlendPaletteBrush(old, newColor, _blendPalette);
         if (!ReferenceEquals(old, next)) Resources[key] = next;
@@ -1713,6 +1731,7 @@ public partial class GlassLauncherView : UserControl, IDisposable
         FarewellOverlayFade?.Invoke(0);
         BodyFrame.Clip = null;
         _lastBodyClipKey = null;
+        _lastWallpaperClipKey = null;
         _lastFarewellBackdrop = Array.Empty<GlassWindowRegion>();
         IsHitTestVisible = true;
         SyncSurfaceRegions();
@@ -2005,6 +2024,7 @@ public partial class GlassLauncherView : UserControl, IDisposable
             RevealRailItems();
             BodyFrame.Clip = null;
             _lastBodyClipKey = null; // let the window-controls cutout rebuild the body clip
+            _lastWallpaperClipKey = null;
             SyncSurfaceRegions();
             ShellRoot.SetResourceReference(Panel.BackgroundProperty, "GlassWindowBrush");
             RegionsChanged?.Invoke(this, EventArgs.Empty);
@@ -2266,10 +2286,45 @@ public partial class GlassLauncherView : UserControl, IDisposable
     private void UpdateWallpaperClip()
     {
         if (MainSurface.ActualWidth <= 0 || MainSurface.ActualHeight <= 0) return;
-        IReadOnlyList<GlassWindowRegion> regions = GetSurfaceRegions();
-        GeneralTransform transform = this.TransformToVisual(_surfaceMaskHost);
+        IReadOnlyList<GlassWindowRegion> regions;
+        GeneralTransform transform;
+        Rect viewport;
+        (Rect Viewport, Size Main, Size Body, Size Content, Size Controls, double BodyRadius,
+            double ControlsRadius, bool FrostVisible, bool MusicDock, bool Visible) clipKey;
+        using (GlassRefreshDiagnostics.BeginSubstep("UpdateWallpaperClip.Key", GlassRefreshDiagnostics.CurrentReasons))
+        {
+            regions = GetSurfaceRegions();
+            transform = this.TransformToVisual(_surfaceMaskHost);
+            viewport = transform.TransformBounds(new Rect(RenderSize));
+            clipKey = (viewport, MainSurface.RenderSize, BodyFrame.RenderSize,
+                BodyContentRoot.RenderSize, WindowControlsSurface.RenderSize,
+                BodyFrame.CornerRadius.TopRight, WindowControlsChrome.CornerRadius.TopLeft,
+                WindowControlsWallpaperFrost.Visibility == Visibility.Visible, MusicDockShown, IsVisible);
+        }
+        bool hit;
+        using (GlassRefreshDiagnostics.BeginSubstep("UpdateWallpaperClip.Compare", GlassRefreshDiagnostics.CurrentReasons))
+            hit = _lastWallpaperClipKey == clipKey && SameRegions(_lastWallpaperClipRegions, regions);
+        GlassRefreshDiagnostics.RecordWallpaperDecision(hit);
+        if (hit) return;
+        if (_lastWallpaperClipKey is { } previous)
+        {
+            if (previous.FrostVisible != clipKey.FrostVisible) GlassRefreshDiagnostics.RecordWallpaperForced("wallpaper");
+            else if (previous.Viewport != clipKey.Viewport || previous.Main != clipKey.Main ||
+                     previous.Body != clipKey.Body || previous.Content != clipKey.Content ||
+                     previous.Controls != clipKey.Controls) GlassRefreshDiagnostics.RecordWallpaperForced("window");
+            else if (previous.BodyRadius != clipKey.BodyRadius ||
+                     previous.ControlsRadius != clipKey.ControlsRadius) GlassRefreshDiagnostics.RecordWallpaperForced("dpi");
+            else GlassRefreshDiagnostics.RecordWallpaperForced("other");
+        }
+        else
+        {
+            GlassRefreshDiagnostics.RecordWallpaperForced("other");
+        }
+        _lastWallpaperClipKey = clipKey;
+        _lastWallpaperClipRegions = regions;
+        using var applyScope = GlassRefreshDiagnostics.BeginSubstep("UpdateWallpaperClip.Apply",
+            GlassRefreshDiagnostics.CurrentReasons);
         UpdateClip(FrameClip, regions, transform);
-        Rect viewport = transform.TransformBounds(new Rect(RenderSize));
         if (FrameMask.Viewbox != viewport) FrameMask.Viewbox = viewport;
         if (FrameMask.Viewport != viewport) FrameMask.Viewport = viewport;
         if (BodyContentRoot.ActualWidth > 0 && BodyContentRoot.ActualHeight > 0)
@@ -2411,6 +2466,15 @@ public partial class GlassLauncherView : UserControl, IDisposable
         Rect capsuleBounds = new(MusicDockSurface.RenderSize);
         Rect dockInBody = MusicDockSurface.TransformToVisual(BodyFrame).TransformBounds(capsuleBounds);
         return new Rect(dockInBody.Left + 1, dockInBody.Top + 1, Math.Max(0, dockInBody.Width + 2), Math.Max(0, dockInBody.Height + 1));
+    }
+
+    private static bool SameRegions(IReadOnlyList<GlassWindowRegion> left, IReadOnlyList<GlassWindowRegion> right)
+    {
+        if (ReferenceEquals(left, right)) return true;
+        if (left.Count != right.Count) return false;
+        for (int index = 0; index < left.Count; index++)
+            if (left[index] != right[index]) return false;
+        return true;
     }
 
     private static void UpdateClip(GeometryGroup clip, IReadOnlyList<GlassWindowRegion> regions, GeneralTransform transform)
