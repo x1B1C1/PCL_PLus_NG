@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory=$true)][string]$OutputPath,
     [ValidateSet('Debug','Release','Snapshot')][string]$Configuration = 'Release',
     [string]$DotNetPath = 'dotnet',
+    [string]$DisplayVersion = '',
     [switch]$OfficialRelease,
     [switch]$EnableLegacyLink
 )
@@ -29,7 +30,7 @@ if ($LASTEXITCODE -ne 0) { throw 'The genuine slim bundle failed product identit
 $identity = ($identityText -join "`n") | ConvertFrom-Json
 $version = [string]$identity.ProductVersion
 if ($version -ne 'dev_edition' -and $version -notmatch '\A\d+\.\d+\.\d+(?:\.\d+)?(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?\z') { throw 'Invalid slim product version.' }
-$fileName = 'PCL-Living-Fork-' + $version + '.exe'
+$fileName = 'PCL_Plus_NG_' + $(if ($DisplayVersion) { $DisplayVersion } else { 'v' + $version }) + '.exe'
 $executable = Join-Path $output $fileName
 # The canonical EXE is also selected by already-published Framework launchers.
 # A native apphost cannot pass their managed assembly check, even without a runtime.
@@ -39,8 +40,9 @@ if ([Reflection.AssemblyName]::GetAssemblyName($executable).Name -cne 'LivingPCL
     [Diagnostics.FileVersionInfo]::GetVersionInfo($executable).ProductName -cne 'LivingPCL') {
     throw 'The public EXE must retain the old-client managed update identity.'
 }
-$archive = Join-Path $output ('PCL-Living-Fork-' + $version + '-win-x64.zip')
+$archive = Join-Path $output ('PCL_Plus_NG_' + $(if ($DisplayVersion) { $DisplayVersion } else { 'v' + $version }) + '-win-x64.zip')
 # First-install ZIP still contains the same slim native payload, named canonically.
+Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip = [IO.Compression.ZipFile]::Open($archive, [IO.Compression.ZipArchiveMode]::Create)
 try {

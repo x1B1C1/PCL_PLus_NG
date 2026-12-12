@@ -145,7 +145,8 @@ namespace PCL
         private static bool IsPlusExecutableName(string Name)
             => Name is not null &&
                (Name.StartsWith("PCL_Plus.", StringComparison.OrdinalIgnoreCase) ||
-                Name.StartsWith("PCL_Plus ", StringComparison.OrdinalIgnoreCase));
+                Name.StartsWith("PCL_Plus ", StringComparison.OrdinalIgnoreCase) ||
+                Name.StartsWith("PCL_Plus_NG", StringComparison.OrdinalIgnoreCase));
         internal static JObject ReleaseExecutable(JObject Info)
         {
             JArray Assets = Info["assets"] as JArray;
