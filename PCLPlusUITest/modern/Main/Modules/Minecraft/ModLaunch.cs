@@ -933,6 +933,8 @@ namespace PCL
         private static void McLaunchState(global::PCL.ModLoader.LoaderTask<global::PCL.ModLaunch.McLaunchOptions, global::System.Object> Loader)
         {
             global::PCL.ModLaunch.Service.McLaunchState(TaskPort(Loader));
+            LauncherApplicationServices.NotifyLaunchProgress("launch", Loader.State.ToString(),
+                Loader.Error?.Message ?? "", Loader.Progress);
         }
         private static void McLaunchStart(global::PCL.ModLoader.LoaderTask<global::PCL.ModLaunch.McLaunchOptions, global::System.Object> Loader)
         {

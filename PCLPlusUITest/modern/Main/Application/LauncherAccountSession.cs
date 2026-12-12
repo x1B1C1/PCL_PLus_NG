@@ -19,6 +19,15 @@ namespace PCL;
 
 /// <summary>Account commands and stored launch input for the glass workspace.</summary>
 internal static class LauncherAccountSession {
+    /// <summary>Raised after account identity, role, or saved-account configuration changes.</summary>
+    public static event EventHandler? SessionChanged;
+
+    private static void NotifySessionChanged() {
+        EventHandler? handler = SessionChanged;
+        if (handler is null) return;
+        handler(null, EventArgs.Empty);
+    }
+
     private sealed record ExternalCharacterSwitch(object Owner, Dispatcher Dispatcher);
     private static ExternalCharacterSwitch? _externalCharacterSwitch;
     private static LoginType _primary = LoginType.Legacy;
@@ -34,7 +43,9 @@ internal static class LauncherAccountSession {
 
     internal static void ApplyExternalSelection() {
         LoginType provider = GlassSkinSites.CurrentForLaunch() is null ? _primary : LoginType.Auth;
-        if (Current != provider) Settings.Set("LoginType", provider);
+        if (Current == provider) return;
+        Settings.Set("LoginType", provider);
+        NotifySessionChanged();
     }
 
     internal static async Task<bool> SelectExternalCharacterAsync(object owner, SkinSiteCharacter character, Dispatcher dispatcher,
@@ -47,6 +58,7 @@ internal static class LauncherAccountSession {
             await GlassSkinSites.UseCharacter(character, dispatcher,
                 () => !OwnsRequest() || ownerClosed() || LauncherApplicationServices.IsLaunchActive() ||
                     LauncherApplicationServices.IsAccountLoaderActive(), transport).ConfigureAwait(false);
+            NotifySessionChanged();
             return true;
         } catch (OperationCanceledException) { return false; }
         catch (Exception) when (!OwnsRequest()) { return false; }
@@ -77,6 +89,7 @@ internal static class LauncherAccountSession {
         _primary = provider;
         if (GlassSkinSites.IsActive) GlassSkinSites.Deactivate();
         LoadActiveSkin();
+        NotifySessionChanged();
         return true;
     }
 
@@ -88,6 +101,7 @@ internal static class LauncherAccountSession {
             items.Insert(0, player);
         });
         LauncherSkinLoaders.SkinLegacy.Start();
+        NotifySessionChanged();
     }
 
     internal static bool RemoveSavedAccount(string name, bool microsoft) {
@@ -97,6 +111,7 @@ internal static class LauncherAccountSession {
             Settings.UpdateLegacyNames(items => items.RemoveAll(item => item.Equals(name, StringComparison.OrdinalIgnoreCase)));
             LauncherSkinLoaders.SkinLegacy.Start();
         }
+        NotifySessionChanged();
         return true;
     }
 
@@ -146,8 +161,10 @@ internal static class LauncherAccountSession {
             loader.Start(input, IsForceRestart: true);
             await Task.Run(() => loader.WaitForExit(StartIfNeeded: false));
             if (Current == LoginType.Ms && MicrosoftSignedIn) LoadActiveSkin(force: true);
+            NotifySessionChanged();
         } catch (Exception error) {
             if (error.IsCanceled()) return;
+            NotifySessionChanged();
             Exception cause = error.GetBaseException();
             if (cause.Message.StartsWith('$')) ModMain.Hint(cause.Message.TrimStart('$'), ModMain.HintType.Red);
             else if (cause is AuthenticationException && cause.Message.Contains("SSL/TLS", StringComparison.Ordinal))
@@ -160,6 +177,7 @@ internal static class LauncherAccountSession {
         if (!CanChangeAccount()) return;
         try { LauncherApplicationServices.Accounts.SignOut(AccountProvider.Microsoft); }
         catch (Exception) { Logger.Error("退出登录未能保存，原有账号状态已保留。请稍后重试。", LogBehavior.Toast); }
+        NotifySessionChanged();
     }
 
     internal static bool CanChangeAccount() {

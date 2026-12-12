@@ -14,6 +14,15 @@ namespace PCL;
 
 /// <summary>The application's composition root. Services own state; legacy modules expose forwarding properties only.</summary>
 public static class LauncherApplicationServices {
+    /// <summary>Raised on launch phase changes; handlers must marshal to the UI when they touch UI state.</summary>
+    public static event EventHandler<LaunchProgressChangedEventArgs>? LaunchProgressChanged;
+
+    internal static void NotifyLaunchProgress(string stage, string state, string message = "", double progress = 0) {
+        EventHandler<LaunchProgressChangedEventArgs>? handler = LaunchProgressChanged;
+        if (handler is null) return;
+        handler(null, new LaunchProgressChangedEventArgs(stage, state, message, progress));
+    }
+
     internal static readonly TaskApplicationService<ModLoader.LoaderBase> TaskOwner = new(ReadTask, task => task.Cancel());
     internal static TaskManagerApplicationService TaskManager { get; } = new();
     internal static readonly LaunchOwner LaunchOwner = CreateLaunchService();

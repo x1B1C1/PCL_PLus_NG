@@ -18,5 +18,6 @@ public enum RefreshReason
     GameActivity = 1 << 3,
     ToastModal = 1 << 4,
     WindowState = 1 << 5,
-    Fallback = 1 << 6
+    Fallback = 1 << 6,
+    Launch = 1 << 7
 }

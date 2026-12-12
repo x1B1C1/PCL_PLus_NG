@@ -209,6 +209,8 @@ internal sealed partial class GlassShellIntegration : IDisposable {
         LegacyThemePalette.Watch(_root, () => RequestRefresh(RefreshReason.Theme));
         ModMinecraft.InstanceSelectionChanged += OnInstanceSelectionChanged;
         ModWatcher.GameActivityChanged += OnGameActivityChanged;
+        LauncherAccountSession.SessionChanged += OnAccountSessionChanged;
+        LauncherApplicationServices.LaunchProgressChanged += OnLaunchProgressChanged;
         View.ThemeToggleRequested += OnThemeToggle;
         View.MinimizeRequested += OnMinimize;
         View.CloseRequested += OnClose;
@@ -311,7 +313,12 @@ internal sealed partial class GlassShellIntegration : IDisposable {
     }
     private void OnRefreshTick(object? sender, EventArgs args) => Refresh(false, RefreshReason.Fallback);
     private void OnInstanceSelectionChanged() => RequestRefresh(RefreshReason.Instance);
-    private void OnGameActivityChanged() => RequestRefresh(RefreshReason.GameActivity);
+    private void OnAccountSessionChanged(object? sender, EventArgs args) => RequestRefresh(RefreshReason.Instance);
+    private void OnLaunchProgressChanged(object? sender, LaunchProgressChangedEventArgs args) => RequestRefresh(RefreshReason.Launch);
+    private void OnGameActivityChanged() {
+        LauncherApplicationServices.NotifyLaunchProgress("game", ModWatcher.HasRunningMinecraft ? "running" : "stopped");
+        RequestRefresh(RefreshReason.GameActivity);
+    }
 
     /// <summary>
     /// Queues one coalesced refresh for the next dispatcher turn. Never calls
@@ -1318,6 +1325,8 @@ internal sealed partial class GlassShellIntegration : IDisposable {
         _runtime?.Dispose();
         ModMinecraft.InstanceSelectionChanged -= OnInstanceSelectionChanged;
         ModWatcher.GameActivityChanged -= OnGameActivityChanged;
+        LauncherAccountSession.SessionChanged -= OnAccountSessionChanged;
+        LauncherApplicationServices.LaunchProgressChanged -= OnLaunchProgressChanged;
         if (_runtime is not null) _runtime.AccountRequested -= OnAccountRequested;
         View.ThemeToggleRequested -= OnThemeToggle;
         View.MinimizeRequested -= OnMinimize; View.CloseRequested -= OnClose;
