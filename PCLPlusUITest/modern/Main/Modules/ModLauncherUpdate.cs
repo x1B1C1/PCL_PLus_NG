@@ -552,7 +552,7 @@ namespace PCL
             {
                 // Preserve the original managed candidate validation exactly.
                 string Identity = AssemblyName.GetAssemblyName(FileName).Name;
-                return (Identity == "LivingPCL" || Identity == "Plain Craft Launcher 2") && new[] { "LivingPCL", ModBase.LauncherDisplayName }.Contains(FileVersionInfo.GetVersionInfo(FileName).ProductName, StringComparer.Ordinal);
+                return (Identity == "LivingPCL" || Identity == "Plain Craft Launcher 2") && new[] { "LivingPCL", "PCL Living Fork", ModBase.LauncherDisplayName }.Contains(FileVersionInfo.GetVersionInfo(FileName).ProductName, StringComparer.Ordinal);
             }
             catch (BadImageFormatException)
             {

@@ -37,7 +37,7 @@ $executable = Join-Path $output $fileName
 $payloadHash = (Get-FileHash -LiteralPath $payload -Algorithm SHA256).Hash.ToLowerInvariant()
 & (Join-Path $PSScriptRoot 'Build-UpdateBridge.ps1') -ExecutablePath $payload -OutputPath $executable -DotNetPath $DotNetPath
 if ([Reflection.AssemblyName]::GetAssemblyName($executable).Name -cne 'LivingPCL' -or
-    [Diagnostics.FileVersionInfo]::GetVersionInfo($executable).ProductName -cne 'LivingPCL') {
+    [Diagnostics.FileVersionInfo]::GetVersionInfo($executable).ProductName -cnotin @('LivingPCL', 'PCL Living Fork')) {
     throw 'The public EXE must retain the old-client managed update identity.'
 }
 $archive = Join-Path $output ('PCL_Plus_NG_' + $(if ($DisplayVersion) { $DisplayVersion } else { 'v' + $version }) + '-win-x64.zip')

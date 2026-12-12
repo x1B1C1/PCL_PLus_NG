@@ -56,7 +56,7 @@ try{
  $text=@"
 using System.Reflection;
 [assembly:AssemblyTitle("PCL Living Fork 更新兼容程序")]
-[assembly:AssemblyProduct("LivingPCL")]
+[assembly:AssemblyProduct("PCL Living Fork")]
 [assembly:AssemblyVersion("$parsed")]
 [assembly:AssemblyFileVersion("$parsed")]
 internal static class PayloadInfo { internal const string Sha256 = "$hash"; internal const long Length = ${payloadLength}L; }
@@ -78,7 +78,7 @@ internal static class PayloadInfo { internal const string Sha256 = "$hash"; inte
  $compiled=Join-Path $temporary 'LivingPCL.exe'
  & $compiler /nologo /target:winexe /optimize+ ('/out:'+$compiled) ('/win32icon:'+$icon) ('/resource:'+$packed+',PCLLivingFork.Payload.gz') /reference:System.dll /reference:System.Core.dll /reference:System.Windows.Forms.dll (Join-Path $PSScriptRoot 'update-bridge/Program.cs') $info
  if($LASTEXITCODE -ne 0){throw 'Update bridge compilation failed'}
- if([Reflection.AssemblyName]::GetAssemblyName($compiled).Name -ne 'LivingPCL' -or [Diagnostics.FileVersionInfo]::GetVersionInfo($compiled).ProductName -ne 'LivingPCL'){throw 'Legacy bridge identity mismatch'}
+ if([Reflection.AssemblyName]::GetAssemblyName($compiled).Name -ne 'LivingPCL' -or [Diagnostics.FileVersionInfo]::GetVersionInfo($compiled).ProductName -ne 'PCL Living Fork'){throw 'Legacy bridge identity mismatch'}
  [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($OutputPath))|Out-Null
  Copy-Item -LiteralPath $compiled -Destination $OutputPath -Force
  Write-Output 'Legacy update bridge built: old client identity retained, normal branded payload embedded with SHA256 verification.'
