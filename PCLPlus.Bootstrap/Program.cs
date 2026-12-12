@@ -279,10 +279,22 @@ internal static class Program
         Console.ResetColor();
         Console.WriteLine();
 
-        int barRow = Console.CursorTop;
-        Console.WriteLine();
-        int fileRow = Console.CursorTop;
-        Console.WriteLine();
+        // WinExe 从资源管理器/更新器启动时可能没有可用的控制台句柄。
+        // 此时只保留顺序日志，不能让补全流程因读取光标位置而中断。
+        int barRow = -1;
+        int fileRow = -1;
+        try
+        {
+            barRow = Console.CursorTop;
+            Console.WriteLine();
+            fileRow = Console.CursorTop;
+            Console.WriteLine();
+        }
+        catch (IOException)
+        {
+            barRow = -1;
+            fileRow = -1;
+        }
 
         var watch = Stopwatch.StartNew();
         long written = 0;
@@ -304,7 +316,8 @@ internal static class Program
             foreach (PayloadFile file in broken)
             {
                 string relative = Normalize(file.Path);
-                DrawFile(fileRow, relative);
+                if (fileRow >= 0) DrawFile(fileRow, relative);
+                else Console.WriteLine("  → " + relative);
 
                 string destination = Path.Combine(_cache, relative);
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
@@ -337,7 +350,7 @@ internal static class Program
                     File.Move(temporary, destination, overwrite: true);
                     done++;
                     written += file.Length;
-                    DrawProgress(barRow, done, broken.Count, written, watch);
+                    if (barRow >= 0) DrawProgress(barRow, done, broken.Count, written, watch);
                     Log("REPAIRED " + relative);
 
                     // 稍作停顿，避免一次性释放大量二进制触发安全软件启发式。
@@ -366,8 +379,9 @@ internal static class Program
                 }
             }
 
-            DrawProgress(barRow, broken.Count, broken.Count, written, watch);
-            DrawFile(fileRow, "全部完成");
+            if (barRow >= 0) DrawProgress(barRow, broken.Count, broken.Count, written, watch);
+            if (fileRow >= 0) DrawFile(fileRow, "全部完成");
+            else Console.WriteLine("  → 全部完成");
             EnsureHidden(_cache);
 
             Console.WriteLine();
