@@ -41,6 +41,9 @@ internal static class GlassRefreshDiagnostics
     private static long _maxRefresh;
     private static int _rowsSinceSummary;
     private static readonly Dictionary<string, long> ChangedFields = new(StringComparer.Ordinal);
+    private static Dictionary<string, long>? _fallbackChangedFields;
+    private static long _fallbackCount;
+    private static long _fallbackChangedCount;
     private static readonly Dictionary<RefreshReason, long> RequestedReasons = new();
     private static readonly Dictionary<RefreshReason, long> CompletedReasons = new();
     private static readonly List<long> BuildSamples = new();
@@ -114,6 +117,17 @@ internal static class GlassRefreshDiagnostics
                 }
                 foreach (string field in changed)
                     ChangedFields[field] = ChangedFields.TryGetValue(field, out long count) ? count + 1 : 1;
+
+                // Stage3: fallback-only field drift. This is read-only diagnostics;
+                // it never affects the refresh decision or the applied state.
+                if (reasons == RefreshReason.Fallback)
+                {
+                    _fallbackCount++;
+                    if (changed.Count > 0) _fallbackChangedCount++;
+                    Dictionary<string, long> fields = _fallbackChangedFields ??= new(StringComparer.Ordinal);
+                    foreach (string field in changed)
+                        fields[field] = fields.TryGetValue(field, out long count) ? count + 1 : 1;
+                }
 
                 _previous = next;
                 WriteRow(now, interval, buildTicks, setStateTicks, totalTicks,
@@ -240,6 +254,34 @@ internal static class GlassRefreshDiagnostics
         foreach (KeyValuePair<string, long> pair in SortChangedFields())
             text.AppendLine(pair.Key + "=" + pair.Value);
         File.WriteAllText(Path.Combine(Folder, "refresh_diag_summary.txt"), text.ToString(), new UTF8Encoding(false));
+        WriteFallbackSummary();
+    }
+
+    private static void WriteFallbackSummary()
+    {
+        StringBuilder text = new();
+        text.AppendLine("fallback_refresh_count=" + _fallbackCount);
+        text.AppendLine("fallback_changed_count=" + _fallbackChangedCount);
+        text.AppendLine("fallback_equal_count=" + (_fallbackCount - _fallbackChangedCount));
+        text.AppendLine("fallback_changed_ratio=" +
+            (_fallbackCount == 0 ? "0" : (_fallbackChangedCount / (double)_fallbackCount).ToString("F4", CultureInfo.InvariantCulture)));
+
+        text.AppendLine("top_fallback_changed_fields:");
+        if (_fallbackChangedFields is not null)
+        {
+            List<KeyValuePair<string, long>> fields = new(_fallbackChangedFields);
+            fields.Sort((left, right) => right.Value.CompareTo(left.Value));
+            if (fields.Count > 30) fields.RemoveRange(30, fields.Count - 30);
+            foreach (KeyValuePair<string, long> pair in fields)
+            {
+                string ratio = _fallbackCount == 0
+                    ? "0"
+                    : (pair.Value / (double)_fallbackCount).ToString("F4", CultureInfo.InvariantCulture);
+                text.AppendLine(pair.Key + "=" + pair.Value + " (" + ratio + ")");
+            }
+        }
+
+        File.WriteAllText(Path.Combine(Folder, "fallback_only_summary.txt"), text.ToString(), new UTF8Encoding(false));
     }
 
     private static IEnumerable<RefreshReason> Split(RefreshReason reasons)
