@@ -72,9 +72,10 @@ internal sealed class GlassShellRuntime : IDisposable {
     internal bool UseDarkText { get; set; }
 
     /// <summary>Reads current application/UI state. Call on the window's Dispatcher, including after page changes.</summary>
-    public void Refresh() {
+    public void Refresh(RefreshReason reasons = RefreshReason.Fallback) {
         _owner.Dispatcher.VerifyAccess();
         if (_disposed) return;
+        long refreshStarted = Stopwatch.GetTimestamp();
         double now = Timestamp();
         McInstance? instance = LauncherApplicationServices.Instances.ReadSnapshot().Instance;
         bool changed = !ReferenceEquals(instance, _observedInstance);
@@ -130,7 +131,8 @@ internal sealed class GlassShellRuntime : IDisposable {
         }
         bool recentAvailable = recentEnabled && !_recentWorldSessionActive && _recentWorld is not null && instance is not null &&
             SamePath(_recentWorld.VersionPath, instance.PathVersion) && SamePath(_recentWorld.GameFolder, _gameFolder);
-        _view.SetState(new GlassLauncherViewState {
+        long buildStarted = Stopwatch.GetTimestamp();
+        var next = new GlassLauncherViewState {
             IsHome = page == (int)FormMain.PageType.Launch,
             // Detail pages keep the rail selection and secondary title of the page they were opened from.
             SelectedNavigationId = _owner.GlassContextOrigin is { } origin ? (int)origin : page,
@@ -157,7 +159,16 @@ internal sealed class GlassShellRuntime : IDisposable {
             RecentWorldIcon = recentAvailable ? _recentIcon : null,
             UseDarkText = UseDarkText,
             ReduceMotion = !MotionPreferences.AllowsAnimation
-        });
+        };
+        long buildTicks = Stopwatch.GetTimestamp() - buildStarted;
+        long setStateStarted = Stopwatch.GetTimestamp();
+        try {
+            _view.SetState(next);
+        } finally {
+            long setStateTicks = Stopwatch.GetTimestamp() - setStateStarted;
+            GlassRefreshDiagnostics.OnRefresh(next, buildTicks, setStateTicks,
+                Stopwatch.GetTimestamp() - refreshStarted, reasons);
+        }
     }
 
 

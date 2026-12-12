@@ -1148,6 +1148,7 @@ public partial class GlassLauncherView : UserControl, IDisposable
 
     private void ApplyPalette(bool darkText)
     {
+        using var paletteTrace = GlassRefreshDiagnostics.BeginPalette();
         bool highContrast = SystemParameters.HighContrast;
         bool wallpaper = WallpaperImage.Source != null;
         bool desktop = GlassMaterial.GetDesktopBackdropEnabled(ShellRoot);
@@ -1161,6 +1162,7 @@ public partial class GlassLauncherView : UserControl, IDisposable
         var paletteKey = (darkText, wallpaper, desktop, alphaFallback, density, highContrast, _state.IsHome, _wallpaperHue);
         if (_lastPalette == paletteKey)
         {
+            paletteTrace.MarkHit();
             UpdateWallpaperClip();
             return;
         }

@@ -20,6 +20,7 @@ using Microsoft.Win32;
 using MeloongCore;
 using MeloongCore.Wpf;
 using PCLLF.Presentation.Controls;
+using PCLLF.Presentation.Foundation;
 using PCLLF.Wpf.Glass;
 
 namespace PCL;
@@ -40,7 +41,10 @@ internal sealed partial class GlassShellIntegration : IDisposable {
     private string _wallpaperOptions = "";
     private string _navigationSignature = "";
     private ModMinecraft.McInstance? _sidebarInstance;
-    private bool _attached, _disposed, _refreshing;
+    private bool _attached, _disposed, _isRefreshing;
+    private DispatcherOperation? _refreshOperation;
+    private RefreshReason _pendingRefreshReasons;
+    private bool _pendingForcePreferences;
     private GlassAccountWorkspace? _accountWorkspace;
     private readonly List<GlassFloatingAction> _extraButtons = new();
     private GlassFloatingAction? _taskButton, _backButton, _shutdownButton, _giveUpButton;
@@ -202,6 +206,9 @@ internal sealed partial class GlassShellIntegration : IDisposable {
         }
         _runtime = new GlassShellRuntime(_owner, View, QueuePageRefresh);
         _runtime.AccountRequested += OnAccountRequested;
+        LegacyThemePalette.Watch(_root, () => RequestRefresh(RefreshReason.Theme));
+        ModMinecraft.InstanceSelectionChanged += OnInstanceSelectionChanged;
+        ModWatcher.GameActivityChanged += OnGameActivityChanged;
         View.ThemeToggleRequested += OnThemeToggle;
         View.MinimizeRequested += OnMinimize;
         View.CloseRequested += OnClose;
@@ -289,7 +296,7 @@ internal sealed partial class GlassShellIntegration : IDisposable {
             OnBackdropChanged(_backdrop, EventArgs.Empty);
         }
         UpdateVideoWallpaperActivity();
-        Refresh();
+        Refresh(false, RefreshReason.Page);
         if (_startupPreload && !View.IsSplashing && !View.HoldsBackdrop) OnStartupInterfaceShown();
         if (CanRenderWindow) _refreshTimer.Start();
     }
@@ -302,10 +309,60 @@ internal sealed partial class GlassShellIntegration : IDisposable {
             if (!_disposed) GlassStartupPreload.MarkInterfaceShown();
         }));
     }
-    private void OnRefreshTick(object? sender, EventArgs args) => Refresh();
-    internal void Refresh(bool forcePreferences = false) {
-        if (_disposed || !_attached || !_owner.IsLoaded || _refreshing || ((!CanRenderWindow || _windowResizing) && !forcePreferences)) return;
-        _refreshing = true;
+    private void OnRefreshTick(object? sender, EventArgs args) => Refresh(false, RefreshReason.Fallback);
+    private void OnInstanceSelectionChanged() => RequestRefresh(RefreshReason.Instance);
+    private void OnGameActivityChanged() => RequestRefresh(RefreshReason.GameActivity);
+
+    /// <summary>
+    /// Queues one coalesced refresh for the next dispatcher turn. Never calls
+    /// Refresh synchronously, so callers may run from any UI event.
+    /// </summary>
+    private void RequestRefresh(RefreshReason reasons, bool forcePreferences = false) {
+        if (_disposed || !_attached || reasons == RefreshReason.None) return;
+        // GameActivity and some instance events can originate off the UI thread.
+        if (!_owner.Dispatcher.CheckAccess()) {
+            _owner.Dispatcher.BeginInvoke(DispatcherPriority.Background,
+                new Action(() => RequestRefresh(reasons, forcePreferences)));
+            return;
+        }
+        _pendingRefreshReasons |= reasons;
+        _pendingForcePreferences |= forcePreferences;
+        if (_refreshOperation is { Status: DispatcherOperationStatus.Pending or DispatcherOperationStatus.Executing }) return;
+        _refreshOperation = _owner.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(DispatchRequestedRefresh));
+    }
+
+    private void RequestToastModalRefresh() {
+        // Toast/modal presentation can be triggered by an error logged during
+        // Refresh; scheduling another turn from inside that refresh would feed
+        // the same error back into the loop.
+        if (_isRefreshing) return;
+        RequestRefresh(RefreshReason.ToastModal);
+    }
+
+    private void DispatchRequestedRefresh() {
+        _refreshOperation = null;
+        if (_disposed || !_attached) return;
+        RefreshReason reasons = _pendingRefreshReasons;
+        bool forcePreferences = _pendingForcePreferences;
+        _pendingRefreshReasons = RefreshReason.None;
+        _pendingForcePreferences = false;
+        if (reasons == RefreshReason.None) return;
+        if (_isRefreshing) {
+            // A nested dispatcher turn may observe an in-flight Refresh. Keep the
+            // reasons for the next turn instead of dropping or re-entering it.
+            _pendingRefreshReasons |= reasons;
+            _pendingForcePreferences |= forcePreferences;
+            if (_refreshOperation is null)
+                _refreshOperation = _owner.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(DispatchRequestedRefresh));
+            return;
+        }
+        Refresh(forcePreferences, reasons);
+    }
+
+    internal void Refresh(bool forcePreferences, RefreshReason triggerReasons) {
+        GlassRefreshDiagnostics.OnRefreshRequested(triggerReasons, forcePreferences);
+        if (_disposed || !_attached || !_owner.IsLoaded || _isRefreshing || ((!CanRenderWindow || _windowResizing) && !forcePreferences)) return;
+        _isRefreshing = true;
         try {
             _owner.Opacity = 1;
             double opacityMultiplier = Math.Clamp(Settings.Get<int>("UiPanelOpacity") / 1000d, 0, 1);
@@ -336,7 +393,7 @@ internal sealed partial class GlassShellIntegration : IDisposable {
                 }
             }
             if (_owner.GlassPreviewState is not null) View.SetState(_owner.GlassPreviewState());
-            else if (_runtime is not null) { _runtime.UseDarkText = !darkTheme; _runtime.Refresh(); }
+            else if (_runtime is not null) { _runtime.UseDarkText = !darkTheme; _runtime.Refresh(triggerReasons); }
             RefreshWallpaper(forcePreferences);
             RefreshNavigation();
             bool pageChanged = ShowDirectPage((_owner.PageCurrent.Page, _owner.PageCurrentSub));
@@ -411,7 +468,7 @@ internal sealed partial class GlassShellIntegration : IDisposable {
         } catch (Exception error) {
             // Keep the shell alive during a page's transient replacement; original operation failures retain their own feedback.
             Logger.Warn(error, "刷新玻璃界面状态失败");
-        } finally { _refreshing = false; }
+        } finally { _isRefreshing = false; }
     }
     // The page actually displayed: sub-page switches (e.g. 模组 → 资源包) assign PageRight first and place the page
     // into PanMainRight ~130 ms later, so following PageRight alone would animate the old content and then pop.
@@ -594,7 +651,7 @@ internal sealed partial class GlassShellIntegration : IDisposable {
     {
         if (!_attached || _disposed || ModTheme.IsDarkTheme == dark) return false;
         apply();
-        Refresh(forcePreferences: true);
+        RequestRefresh(RefreshReason.Theme, forcePreferences: true);
         return true;
     }
 
@@ -791,7 +848,10 @@ internal sealed partial class GlassShellIntegration : IDisposable {
     // Minimizing hides the native blur at once; restoring brings the interface back first and fades the blur in after
     // it (Windows would otherwise show the separate backdrop window before WPF has redrawn the content).
     private void OnWindowLocationChanged(object? sender, EventArgs args) => QueueWorkAreaCheck();
-    private void OnWindowDpiChanged(object sender, DpiChangedEventArgs args) => QueueWorkAreaCheck();
+    private void OnWindowDpiChanged(object sender, DpiChangedEventArgs args) {
+        RequestRefresh(RefreshReason.WindowState);
+        QueueWorkAreaCheck();
+    }
 
     private void QueueWorkAreaCheck()
     {
@@ -856,7 +916,7 @@ internal sealed partial class GlassShellIntegration : IDisposable {
             return;
         }
         QueueWorkAreaCheck();
-        if (_owner.IsLoaded && !_refreshTimer.IsEnabled) { Refresh(); _refreshTimer.Start(); }
+        if (_owner.IsLoaded && !_refreshTimer.IsEnabled) { Refresh(false, RefreshReason.Page); _refreshTimer.Start(); }
         if (!View.HoldsBackdrop) RevealBackdrop();
     }
 
@@ -926,6 +986,9 @@ internal sealed partial class GlassShellIntegration : IDisposable {
             ModMain.HintType.Red => GlassToastKind.Error,
             _ => GlassToastKind.Info
         });
+        // The toast host lays itself out; a shell refresh here would turn a
+        // Settings error logged by Refresh into another toast and another
+        // refresh (the original 200 ms path would keep re-entering).
         UpdateToastPlacement();
         return true;
     }
@@ -933,6 +996,7 @@ internal sealed partial class GlassShellIntegration : IDisposable {
     internal bool DismissHints() {
         if (_toasts is null || _disposed) return false;
         _toasts.DismissAll();
+        RequestRefresh(RefreshReason.ToastModal);
         return true;
     }
     private void OnToastObstacleSizeChanged(object sender, SizeChangedEventArgs args) => UpdateToastPlacement();
@@ -962,30 +1026,29 @@ internal sealed partial class GlassShellIntegration : IDisposable {
             _nextWallpaperRefresh = 0;
             _owner.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => {
                 if (_disposed || _windowResizing) return;
-                Refresh();
+                Refresh(false, RefreshReason.WindowState);
                 _modalEffects?.RefreshSnapshot();
             }));
         }
     }
     private void OnSizeChanged(object sender, SizeChangedEventArgs args) {
+        RequestRefresh(RefreshReason.WindowState);
         RefreshRegions();
         if (_windowResizing) return;
         _nextWallpaperRefresh = 0;
         _modalEffects?.RefreshSnapshot();
     }
-    private void OnActivated(object? sender, EventArgs args) { RefreshRegions(); }
+    private void OnActivated(object? sender, EventArgs args) {
+        RequestRefresh(RefreshReason.WindowState);
+        RefreshRegions();
+    }
     private void OnClosed(object? sender, EventArgs args) => Dispose();
     // React to the displayed page changing right away instead of waiting for the next 200 ms tick.
-    private bool _pageRefreshQueued;
+    private void QueuePageRefresh() => RequestRefresh(RefreshReason.Page);
     private bool? _toolTipDark;
     private bool _savedAppToolTip;
     private bool _hadOriginalAppToolTip;
     private object? _originalAppToolTip;
-    private void QueuePageRefresh() {
-        if (_pageRefreshQueued || _disposed) return;
-        _pageRefreshQueued = true;
-        _owner.Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(() => { _pageRefreshQueued = false; Refresh(); }));
-    }
     private void OnModalAction(object sender, RoutedEventArgs args) => RefreshModalState();
     internal bool TryPresentMessage(ModMain.MyMsgBoxConverter request) {
         GlassMessageDialog? dialog = null;
@@ -999,6 +1062,7 @@ internal sealed partial class GlassShellIntegration : IDisposable {
             _directMessage = dialog;
             _modalLayer.Children.Add(dialog);
             RefreshModalState();
+            RequestToastModalRefresh();
             dialog.LogPresented();
         } catch (Exception error) {
             request.Dismiss(request.Type == ModMain.MyMsgBoxType.Login ? error : null);
@@ -1018,6 +1082,7 @@ internal sealed partial class GlassShellIntegration : IDisposable {
         dialog.Dispose();
         _modalLayer?.Children.Remove(dialog);
         RefreshModalState();
+        RequestToastModalRefresh();
         if (dialog.IsDeviceLogin) _owner.ShowWindowToTop();
     }
 
@@ -1251,6 +1316,8 @@ internal sealed partial class GlassShellIntegration : IDisposable {
         View.MusicDock.SizeChanged -= OnMusicOverlaySizeChanged;
         if (_toasts is { } toasts) { toasts.SizeChanged -= OnToastObstacleSizeChanged; toasts.Dispose(); }
         _runtime?.Dispose();
+        ModMinecraft.InstanceSelectionChanged -= OnInstanceSelectionChanged;
+        ModWatcher.GameActivityChanged -= OnGameActivityChanged;
         if (_runtime is not null) _runtime.AccountRequested -= OnAccountRequested;
         View.ThemeToggleRequested -= OnThemeToggle;
         View.MinimizeRequested -= OnMinimize; View.CloseRequested -= OnClose;
