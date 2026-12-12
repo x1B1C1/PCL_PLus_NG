@@ -61,27 +61,54 @@ public static class LunarClientLocator
 
     public static bool Launch(LunarInstall install, out string message)
     {
+        using Process? process = Start(install, out message, out _);
+        if (process is null) return false;
+        PlusLog.Success("模块", "已启动 Lunar Client。");
+        message = "已启动 Lunar Client。";
+        return true;
+    }
+
+    /// <summary>启动 Lunar Client 并返回进程句柄，供生命周期服务订阅 Exited 事件。</summary>
+    public static Process? Start(LunarInstall install, out string message, out string? error)
+    {
         try
         {
             if (!File.Exists(install.ExecutablePath))
             {
                 message = "Lunar Client 可执行文件不存在，请重新检测或重新安装。";
-                return false;
+                error = message;
+                return null;
             }
-            Process.Start(new ProcessStartInfo(install.ExecutablePath)
+
+            Process process = Process.Start(new ProcessStartInfo(install.ExecutablePath)
             {
                 UseShellExecute = true,
                 WorkingDirectory = install.Directory
-            });
-            PlusLog.Success("模块", "已启动 Lunar Client。");
+            }) ?? throw new InvalidOperationException("系统没有返回 Lunar Client 进程。");
             message = "已启动 Lunar Client。";
-            return true;
+            error = null;
+            return process;
+        }
+        catch (Exception exception)
+        {
+            message = "启动 Lunar Client 失败：" + exception.Message;
+            error = exception.Message;
+            PlusLog.Warning("模块", message);
+            return null;
+        }
+    }
+
+    /// <summary>进程退出后释放句柄；不结束进程，也不影响 Lunar Client 自身。</summary>
+    public static void Release(Process? process)
+    {
+        if (process is null) return;
+        try
+        {
+            process.Dispose();
         }
         catch (Exception error)
         {
-            message = "启动 Lunar Client 失败：" + error.Message;
-            PlusLog.Warning("模块", message);
-            return false;
+            PlusLog.Warning("模块", "释放 Lunar Client 进程句柄失败：" + error.Message);
         }
     }
 

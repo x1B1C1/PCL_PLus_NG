@@ -22,6 +22,7 @@ using MeloongCore.Wpf;
 using PCLLF.Presentation.Controls;
 using PCLLF.Presentation.Foundation;
 using PCLLF.Wpf.Glass;
+using PCLPlus.Core.Modules.Lunar;
 
 namespace PCL;
 
@@ -232,6 +233,7 @@ internal sealed partial class GlassShellIntegration : IDisposable {
         ModWatcher.GameActivityChanged += OnGameActivityChanged;
         LauncherAccountSession.SessionChanged += OnAccountSessionChanged;
         LauncherApplicationServices.LaunchProgressChanged += OnLaunchProgressChanged;
+        LunarLaunchService.StatusChanged += OnLunarLaunchStatusChanged;
         View.ThemeToggleRequested += OnThemeToggle;
         View.MinimizeRequested += OnMinimize;
         View.CloseRequested += OnClose;
@@ -356,6 +358,7 @@ internal sealed partial class GlassShellIntegration : IDisposable {
     private void OnInstanceSelectionChanged() => RequestRefresh(RefreshReason.Instance);
     private void OnAccountSessionChanged(object? sender, EventArgs args) => RequestRefresh(RefreshReason.Instance);
     private void OnLaunchProgressChanged(object? sender, LaunchProgressChangedEventArgs args) => RequestRefresh(RefreshReason.Launch);
+    private void OnLunarLaunchStatusChanged(object? sender, LunarLaunchStatus status) => RequestRefresh(RefreshReason.Launch);
     private void OnGameActivityChanged() {
         LauncherApplicationServices.NotifyLaunchProgress("game", ModWatcher.HasRunningMinecraft ? "running" : "stopped");
         RequestRefresh(RefreshReason.GameActivity);
@@ -1586,6 +1589,7 @@ internal sealed partial class GlassShellIntegration : IDisposable {
         ModWatcher.GameActivityChanged -= OnGameActivityChanged;
         LauncherAccountSession.SessionChanged -= OnAccountSessionChanged;
         LauncherApplicationServices.LaunchProgressChanged -= OnLaunchProgressChanged;
+        LunarLaunchService.StatusChanged -= OnLunarLaunchStatusChanged;
         if (_runtime is not null) _runtime.AccountRequested -= OnAccountRequested;
         View.ThemeToggleRequested -= OnThemeToggle;
         View.MinimizeRequested -= OnMinimize; View.CloseRequested -= OnClose;
