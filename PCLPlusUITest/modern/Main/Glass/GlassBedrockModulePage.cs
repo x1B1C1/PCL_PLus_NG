@@ -2,8 +2,10 @@
 // PCL_Plus · 基岩版插拔模块页面。复用 Plus 的检测与启动服务，不改变 Java 主干。
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
+using MeloongCore.Wpf;
 using PCLPlus.Core.Modules.Bedrock;
 
 namespace PCL;
@@ -12,6 +14,7 @@ public sealed class GlassBedrockModulePage : GlassWorkspacePage
 {
     private readonly StackPanel _sections = new() { Margin = new Thickness(25, 16, 25, 20) };
     private readonly StackPanel _installs = new();
+    private readonly StackPanel _customPaths = new();
     private readonly TextBlock _status;
 
     internal GlassBedrockModulePage()
@@ -46,11 +49,18 @@ public sealed class GlassBedrockModulePage : GlassWorkspacePage
             try { ModBase.OpenExplorer(BedrockService.GetSavesDirectory()); }
             catch (Exception error) { ModMain.Hint("打开基岩版存档目录失败：" + error.Message, ModMain.HintType.Red); }
         };
+        var addPath = GlassDialogControls.Button("添加自定义路径");
+        addPath.Click += (_, _) => AddCustomPath();
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
         actions.Children.Add(refresh);
         actions.Children.Add(stop);
         actions.Children.Add(saves);
+        actions.Children.Add(addPath);
         GlassSettingRows.Row(group, "操作", "停止按钮只会结束基岩版进程，不影响 Java 游戏。", actions);
+
+        GlassSettingRowStack custom = GlassSettingRows.Group(_sections, "自定义路径");
+        _customPaths.Margin = new Thickness(0, 0, 0, 6);
+        GlassSettingRows.Row(custom, "GDK 便携版目录", "手动添加解包后的 GDK 目录；启动器会扫描该目录及其一级子目录中的 Minecraft.Windows.exe，不会复制或修改游戏文件。", _customPaths, wide: true);
 
         GlassSettingRowStack list = GlassSettingRows.Group(_sections, "已安装的基岩版");
         _installs.Margin = new Thickness(0, 0, 0, 6);
@@ -66,11 +76,16 @@ public sealed class GlassBedrockModulePage : GlassWorkspacePage
 
     private void Reload()
     {
-        var installs = BedrockService.Detect(null, out string? error);
+        var customPaths = BedrockCustomPaths.Load();
+        var installs = BedrockService.Detect(customPaths, out string? error);
         _status.Text = string.IsNullOrWhiteSpace(error)
-            ? (installs.Count == 0 ? "未检测到已安装的基岩版。" : $"已检测到 {installs.Count} 个基岩版安装。")
+            ? (installs.Count == 0
+                ? "未检测到已安装的基岩版。"
+                : $"已检测到 {installs.Count} 个基岩版安装" +
+                  (customPaths.Count == 0 ? "。" : $"，其中包含 {customPaths.Count} 条自定义路径。"))
             : "检测失败：" + error;
 
+        RebuildCustomPaths(customPaths);
         _installs.Children.Clear();
         if (installs.Count == 0)
         {
@@ -105,6 +120,78 @@ public sealed class GlassBedrockModulePage : GlassWorkspacePage
             row.Children.Add(text);
 
             _installs.Children.Add(row);
+        }
+    }
+
+    private void AddCustomPath()
+    {
+        List<string> selected;
+        try
+        {
+            selected = Dialogs.SelectFolder("选择基岩版 GDK 便携版目录", false);
+        }
+        catch (Exception ex)
+        {
+            ModMain.Hint("打开目录选择器失败：" + ex.Message, ModMain.HintType.Red);
+            return;
+        }
+
+        if (selected.Count == 0) return;
+        if (!BedrockCustomPaths.Add(selected[0], out string? error))
+        {
+            ModMain.Hint(error ?? "添加自定义路径失败。", ModMain.HintType.Red);
+            return;
+        }
+
+        Reload();
+        ModMain.Hint("已添加基岩版自定义路径。", ModMain.HintType.Green);
+    }
+
+    private void RemoveCustomPath(string path)
+    {
+        if (!BedrockCustomPaths.Remove(path, out string? error))
+        {
+            ModMain.Hint(error ?? "移除自定义路径失败。", ModMain.HintType.Red);
+            return;
+        }
+
+        Reload();
+        ModMain.Hint("已移除基岩版自定义路径。", ModMain.HintType.Green);
+    }
+
+    private void RebuildCustomPaths(IReadOnlyList<string> paths)
+    {
+        _customPaths.Children.Clear();
+        if (paths.Count == 0)
+        {
+            TextBlock empty = Theme.Text("尚未添加自定义路径。点“添加自定义路径”选择解包后的 GDK 目录。");
+            empty.SetResourceReference(TextBlock.ForegroundProperty, "GlassPresentationSecondary");
+            empty.FontSize = 12.5;
+            empty.TextWrapping = TextWrapping.Wrap;
+            empty.Margin = new Thickness(0, 6, 0, 6);
+            _customPaths.Children.Add(empty);
+            return;
+        }
+
+        foreach (string path in paths)
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4), LastChildFill = true };
+            var remove = GlassDialogControls.Button("移除");
+            remove.MinWidth = 68;
+            remove.HorizontalAlignment = HorizontalAlignment.Right;
+            DockPanel.SetDock(remove, Dock.Right);
+            remove.Click += (_, _) => RemoveCustomPath(path);
+            row.Children.Add(remove);
+
+            TextBlock text = Theme.Text(path);
+            text.SetResourceReference(TextBlock.ForegroundProperty, "GlassPresentationSecondary");
+            text.FontSize = 11.5;
+            text.TextTrimming = TextTrimming.CharacterEllipsis;
+            text.ToolTip = path;
+            text.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(text);
+
+            _customPaths.Children.Add(row);
         }
     }
 
