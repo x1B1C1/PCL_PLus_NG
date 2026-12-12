@@ -13,7 +13,7 @@ using System.Windows;
 [assembly: AssemblyTitle("PCL_Plus")]
 [assembly: AssemblyDescription("PCL_Plus 业务内核与 Living Fork 界面整合版")]
 [assembly: AssemblyCompany("")]
-[assembly: AssemblyProduct("PCL_Plus")]
+[assembly: AssemblyProduct("PCL Living Fork")]
 [assembly: AssemblyCopyright("Copyright © 成都瓜皮龙科技有限公司")]
 [assembly: AssemblyConfiguration("PCLPlus-LFUI")]
 // Same platform contract emitted by the SDK for net10.0-windows; legacy assembly identity stays explicit.

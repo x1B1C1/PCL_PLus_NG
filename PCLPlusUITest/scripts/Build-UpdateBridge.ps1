@@ -1,4 +1,4 @@
-﻿param(
+param(
  [Parameter(Mandatory=$true)][string]$ExecutablePath,
  [Parameter(Mandatory=$true)][string]$OutputPath,
  [string]$DotNetPath='dotnet',
@@ -64,6 +64,15 @@ internal static class PayloadInfo { internal const string Sha256 = "$hash"; inte
  [IO.File]::WriteAllText($info,$text,[Text.UTF8Encoding]::new($false))
  $vswhere=Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
  $compiler=(& $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -find 'MSBuild\Current\Bin\Roslyn\csc.exe'|Select-Object -First 1)
+ if(-not $compiler){
+  # The legacy bridge only needs C# 5; allow machines without the VS MSBuild
+  # workload to use the compiler shipped with the .NET Framework.
+  foreach($frameworkCsc in @(
+    (Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'),
+    (Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe'))){
+   if(Test-Path -LiteralPath $frameworkCsc){$compiler=$frameworkCsc;break}
+  }
+ }
  if(-not $compiler){throw 'Visual Studio C# compiler unavailable'}
  $icon=Join-Path (Split-Path $PSScriptRoot -Parent) 'modern/Main/Images/Branding/LivingPCL.ico'
  $compiled=Join-Path $temporary 'LivingPCL.exe'

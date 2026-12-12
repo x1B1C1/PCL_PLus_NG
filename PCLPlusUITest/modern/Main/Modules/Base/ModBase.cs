@@ -29,16 +29,16 @@ namespace PCL
 
         // 下列版本信息由更新器自动修改
         public const string LfKernelVersion = "1.6.2";
-        public const string ReleaseBaselineVersion = "1.0.0-beta.3";
+        public const string ReleaseBaselineVersion = "1.0.0-beta.3f";
         public const bool ReleaseBaselineIsPrerelease = true;
-        public const string VersionBaseName = "1.0.0-beta.3";
-        public const string VersionWatermark = "v1.0 Beta3";
-        public const string VersionLog = "v1.0 Beta3";
+        public const string VersionBaseName = "1.0.0-beta.3f";
+        public const string VersionWatermark = "v1.0 Beta3(f)";
+        public const string VersionLog = "v1.0 Beta3(f)";
         public const string VersionInternal = VersionWatermark;
         public const string LauncherDisplayName = PCLCS.Startup.LauncherWindowActivation.ModernCaption;
-        public const string LauncherTitle = LauncherDisplayName + " NG v1.0 Beta3";
+        public const string LauncherTitle = LauncherDisplayName + " NG v1.0 Beta3(f)";
         public const string UpdateProductId = "pclplus-launcher";
-        public const string LauncherExecutableName = "PCL_Plus NG v1.0 Beta3.exe";
+        public const string LauncherExecutableName = "PCL_Plus NG v1.0 Beta3(f).exe";
         public const string LauncherRepository = "x1B1C1/PCL_PLus_NG";
         public const string LauncherRepositoryUrl = "https://github.com/x1B1C1/PCL_PLus_NG/";
         public const string LauncherIssuesUrl = LauncherRepositoryUrl + "issues";
@@ -47,9 +47,9 @@ namespace PCL
         public const string LauncherCnbUrl = "https://cnb.cool/" + LauncherCnbRepository;
         public const string CommitHash = ""; // Commit Hash，由 GitHub Workflow 自动替换
 #if RELEASE
-        public const int VersionCode = 438; // 发布版（含预发布）
+        public const int VersionCode = 440; // 发布版（含预发布）
 #else
-        public const int VersionCode = 439; // 快照版
+        public const int VersionCode = 441; // 快照版
 #endif
         public const string VersionDisplay = LauncherTitle;
 #if DEBUG

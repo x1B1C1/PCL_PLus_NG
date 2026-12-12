@@ -298,9 +298,9 @@
 </Target>
 <!-- PCL_Plus 发布产物命名：内部程序集仍为 LivingPCL，额外产出一份品牌化 EXE。 -->
 <Target Name="CopyBrandedArtifact" AfterTargets="Build">
-  <Delete Files="$(TargetDir)PCL_Plus NG v1.0 Beta3.exe" />
-  <Copy SourceFiles="$(TargetDir)LivingPCL.exe" DestinationFiles="$(TargetDir)PCL_Plus NG v1.0 Beta3.exe" SkipUnchangedFiles="false" />
-  <Message Importance="high" Text="品牌产物已生成：$(TargetDir)PCL_Plus NG v1.0 Beta3.exe（源 $(TargetDir)LivingPCL.exe）" />
+  <Delete Files="$(TargetDir)PCL_Plus NG v1.0 Beta3(f).exe" />
+  <Copy SourceFiles="$(TargetDir)LivingPCL.exe" DestinationFiles="$(TargetDir)PCL_Plus NG v1.0 Beta3(f).exe" SkipUnchangedFiles="false" />
+  <Message Importance="high" Text="品牌产物已生成：$(TargetDir)PCL_Plus NG v1.0 Beta3(f).exe（源 $(TargetDir)LivingPCL.exe）" />
 </Target>
 </Project>
 

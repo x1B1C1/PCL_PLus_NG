@@ -1,6 +1,6 @@
 param(
     [string]$Configuration = "Release",
-    [string]$ProductName = "PCL_Plus NG v1.0 Beta3"
+    [string]$ProductName = "PCL_Plus NG v1.0 Beta3(f)"
 )
 
 $ErrorActionPreference = "Stop"
@@ -21,7 +21,7 @@ dotnet publish $mainProject -c $Configuration -r win-x64 --self-contained false 
 if ($LASTEXITCODE -ne 0) { throw "main publish failed: $LASTEXITCODE" }
 
 Get-ChildItem $staging -Recurse -File -Include *.pdb, *.log, *.xml | Remove-Item -Force -ErrorAction SilentlyContinue
-foreach ($name in @("PCL", "PCL_Plus NG v1.0 Beta3.exe", "PCL_Plus NG v1.0 Beta3.pdb")) {
+foreach ($name in @("PCL", "PCL_Plus NG v1.0 Beta3(f).exe", "PCL_Plus NG v1.0 Beta3(f).pdb")) {
     $path = Join-Path $staging $name
     if (Test-Path $path) { Remove-Item $path -Recurse -Force }
 }
