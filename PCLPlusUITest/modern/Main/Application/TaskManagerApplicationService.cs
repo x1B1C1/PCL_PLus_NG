@@ -16,7 +16,11 @@ internal enum TaskStageState { Waiting, Running, AwaitingConfirmation, Succeeded
 internal sealed record TaskStage(string Name, TaskStageState State, double? Progress, string? Detail = null);
 
 internal sealed record TaskManagerItem(ApplicationTaskSnapshot Task, bool CanClose, bool Cancelling, string ActionHint,
-    string? Error, IReadOnlyList<TaskStage> Stages);
+    string? Error, IReadOnlyList<TaskStage> Stages, ModLoader.LoaderBase Loader);
+
+internal enum TaskManagerChangeKind { Added, Changed, Retiring, Removed, Reconcile }
+
+internal readonly record struct TaskManagerChange(TaskManagerChangeKind Kind, ModLoader.LoaderBase? Task = null, bool Keep = false);
 
 internal readonly record struct TaskTransferMetrics(double Progress, bool HasActiveTasks, long DownloadRate, long ReadRate,
     long WriteRate, int RemainingFiles, bool DownloadCountEstimated);
@@ -25,34 +29,47 @@ internal readonly record struct TaskTransferMetrics(double Progress, bool HasAct
 internal sealed class TaskManagerApplicationService {
     private readonly object retiredGate = new();
     private readonly HashSet<ModLoader.LoaderBase> retired = new(ReferenceEqualityComparer.Instance);
+    private readonly object observedGate = new();
+    private readonly HashSet<ModLoader.LoaderBase> observed = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<ModLoader.LoaderBase, ILoadingTrigger.ProgressChangedEventHandler> progressHandlers = new(ReferenceEqualityComparer.Instance);
     private readonly ConcurrentDictionary<ModLoader.LoaderBase, byte> cancelling = new(ReferenceEqualityComparer.Instance);
     private readonly PCLCS.FileTaskProgress.IoRateSampler rates = new();
+    /// <summary>Raised when a task or its visible state changes. Subscribers coalesce before touching the UI.</summary>
+    internal event Action<TaskManagerChange>? Changed;
 
     internal void OnTaskAdded(ModLoader.LoaderBase task) {
         lock (retiredGate) retired.Remove(task);
+        ObserveTask(task);
+        NotifyChanged(new(TaskManagerChangeKind.Added, task));
     }
 
     internal void OnTaskRetiring(ModLoader.LoaderBase task) {
+        bool keep;
         lock (retiredGate) {
-            if (task.Show && KeepRetired(task) && ModLoader.LoaderTaskbar.Contains(task)) retired.Add(task);
+            keep = task.Show && KeepRetired(task) && ModLoader.LoaderTaskbar.Contains(task);
+            if (keep) retired.Add(task);
+            else retired.Remove(task);
         }
+        if (!keep) ForgetTask(task);
+        NotifyChanged(new(TaskManagerChangeKind.Retiring, task, keep));
     }
 
-    internal IReadOnlyList<TaskManagerItem> ReadItems() => VisibleTasks().Select(ReadItem).ToArray();
+    internal IReadOnlyList<TaskManagerItem> ReadItems(bool includeStages = true) =>
+        VisibleTasks().Select(task => ReadItem(task, includeStages)).ToArray();
+
+    internal bool IsVisibleTask(ModLoader.LoaderBase task) => task.Show && IsVisible(task);
 
     internal void ResetRates() => rates.Reset();
 
-    internal TaskTransferMetrics SampleTransfers(IReadOnlyList<TaskManagerItem> items) {
-        var active = items.Where(item => item.Task.State is ApplicationTaskState.Waiting or ApplicationTaskState.Running
-            || item.Task.WorkloadActive == true).ToArray();
-        if (active.Length == 0) {
+    internal TaskTransferMetrics SampleTransfers(int activeCount, double progressTotal) {
+        if (activeCount <= 0) {
             rates.Reset();
             return new(1, false, 0, 0, 0, 0, false);
         }
 
         rates.Sample();
         int remaining = ModNet.NetManager.FileRemain;
-        return new(Math.Clamp(active.Average(item => item.Task.Progress), 0, 1), true,
+        return new(Math.Clamp(progressTotal / activeCount, 0, 1), true,
             ModNet.NetManager.Speed + (long)rates.DownloadPerSecond, (long)rates.ReadPerSecond, (long)rates.WritePerSecond,
             Math.Max(0, remaining) + PCLCS.FileTaskProgress.ActiveDownloads, remaining < 0);
     }
@@ -66,10 +83,20 @@ internal sealed class TaskManagerApplicationService {
                 ModLoader.LoaderTaskbar.Remove(task);
                 retired.Remove(task);
             }
+            ForgetTask(task);
+            NotifyChanged(new(TaskManagerChangeKind.Removed, task));
             return;
         }
 
         if (!cancelling.TryAdd(task, 0)) return;
+        NotifyChanged(new(TaskManagerChangeKind.Changed, task));
+        if (task.State == ModBase.LoadState.Waiting && task is not IMmcImportProgressOperation) {
+            lock (retiredGate) {
+                ModLoader.LoaderTaskbar.Remove(task);
+                retired.Remove(task);
+            }
+            NotifyChanged(new(TaskManagerChangeKind.Removed, task));
+        }
         ModBase.RunInThread(() => {
             try { task.Cancel(); }
             finally { cancelling.TryRemove(task, out _); }
@@ -77,11 +104,51 @@ internal sealed class TaskManagerApplicationService {
     }
 
     private ModLoader.LoaderBase[] VisibleTasks() {
+        List<ModLoader.LoaderBase>? forgotten = null;
+        ModLoader.LoaderBase[] visible;
         lock (retiredGate) {
-            retired.RemoveWhere(task => !KeepRetired(task));
-            return ((List<ModLoader.LoaderBase>)ModLoader.LoaderTaskbar).Concat(retired).Distinct<ModLoader.LoaderBase>(ReferenceEqualityComparer.Instance)
+            foreach (ModLoader.LoaderBase task in retired.ToArray()) {
+                if (KeepRetired(task)) continue;
+                retired.Remove(task);
+                (forgotten ??= new()).Add(task);
+            }
+            visible = ((List<ModLoader.LoaderBase>)ModLoader.LoaderTaskbar).Concat(retired).Distinct<ModLoader.LoaderBase>(ReferenceEqualityComparer.Instance)
                 .Where(task => task.Show && IsVisible(task)).OrderByDescending(task => task.Uuid).ToArray();
         }
+        if (forgotten is not null) foreach (ModLoader.LoaderBase task in forgotten) ForgetTask(task);
+        return visible;
+    }
+
+    private void ObserveTask(ModLoader.LoaderBase task) {
+        lock (observedGate) {
+            if (!observed.Add(task)) return;
+            ILoadingTrigger.ProgressChangedEventHandler handler =
+                (_, _) => NotifyChanged(new(TaskManagerChangeKind.Changed, task));
+            progressHandlers[task] = handler;
+            task.ProgressChanged += handler;
+            task.OnStateChangedUi += OnTaskStateChanged;
+        }
+    }
+
+    private void ForgetTask(ModLoader.LoaderBase task) {
+        lock (observedGate) {
+            if (!observed.Remove(task)) return;
+            if (progressHandlers.Remove(task, out ILoadingTrigger.ProgressChangedEventHandler? handler))
+                task.ProgressChanged -= handler;
+            task.OnStateChangedUi -= OnTaskStateChanged;
+        }
+    }
+
+    private void OnTaskStateChanged(ModLoader.LoaderBase task, ModBase.LoadState newState, ModBase.LoadState oldState) {
+        NotifyChanged(new(TaskManagerChangeKind.Changed, task));
+        if ((newState is ModBase.LoadState.Finished or ModBase.LoadState.Canceled) && !KeepRetired(task)) ForgetTask(task);
+    }
+
+    private void NotifyChanged(TaskManagerChange change) {
+        Action<TaskManagerChange>? changed = Changed;
+        if (changed is null) return;
+        try { changed(change); }
+        catch (Exception error) { Logger.Warn(error, "任务进度通知失败"); }
     }
 
     private static bool IsVisible(ModLoader.LoaderBase task) =>
@@ -99,18 +166,18 @@ internal sealed class TaskManagerApplicationService {
             !mmc.ImportProgress.CancellationRequested && !mmc.ImportProgress.DecisionStarted;
     }
 
-    private TaskManagerItem ReadItem(ModLoader.LoaderBase task) {
+    internal TaskManagerItem ReadItem(ModLoader.LoaderBase task, bool includeStages) {
         ApplicationTaskSnapshot snapshot = LauncherApplicationServices.ReadTask(task);
         string? error = snapshot.State == ApplicationTaskState.Failed ? task.Error?.GetDisplay(true) ?? "任务失败" : null;
         bool cancellationRequested = cancelling.ContainsKey(task) || snapshot.State == ApplicationTaskState.CancellationRequested;
         string hint = error is not null ? "关闭任务" : "取消任务";
-        IReadOnlyList<TaskStage> stages;
-        if (task is IMmcImportProgressOperation mmc) {
+        IReadOnlyList<TaskStage> stages = Array.Empty<TaskStage>();
+        if (includeStages && task is IMmcImportProgressOperation mmc) {
             cancellationRequested |= mmc.ImportProgress.CancellationRequested;
             if (mmc.ImportProgress.DecisionStarted) hint = "正在保存导入结果，请等待文件操作结束";
             else if (error is null) hint = "取消导入";
             stages = mmc.ImportProgress.Snapshot(task.State).Select(ImportStage).ToArray();
-        } else {
+        } else if (includeStages) {
             var children = new List<ModLoader.LoaderBase>();
             ModLoader.LoaderCombo<object>.GetLoaderList(task, ref children);
             stages = ModpackUpdateFlow.GetStageSnapshot(children) is { } packStages
@@ -119,7 +186,7 @@ internal sealed class TaskManagerApplicationService {
         }
 
         if (cancellationRequested) hint = "正在取消，等待文件操作结束";
-        return new(snapshot, CanClose(task), cancellationRequested, hint, error, stages);
+        return new(snapshot, CanClose(task), cancellationRequested, hint, error, stages, task);
     }
 
     private static TaskStage LoaderStage(ModLoader.LoaderBase task) => new(task.Name, task.State switch {

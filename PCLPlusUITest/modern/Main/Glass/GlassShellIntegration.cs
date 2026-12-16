@@ -5,9 +5,11 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 #nullable enable
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -35,6 +37,10 @@ internal sealed partial class GlassShellIntegration : IDisposable {
     private readonly Canvas _resizeLayer = new();
     private readonly FrameworkElement[] _resizeParts = new FrameworkElement[8];
     private readonly DispatcherTimer _refreshTimer;
+    private readonly DispatcherTimer _taskManagerFallbackTimer;
+    private readonly ConcurrentQueue<TaskManagerChange> _taskManagerChanges = new();
+    private int _taskManagerUpdateScheduled;
+    private volatile bool _taskManagerVisible;
     private readonly Dictionary<string, ImageSource> _wallpaperCache = new(StringComparer.OrdinalIgnoreCase);
     private GlassShellRuntime? _runtime;
     private ImageSource? _wallpaperSource;
@@ -135,6 +141,10 @@ internal sealed partial class GlassShellIntegration : IDisposable {
             Interval = TimeSpan.FromMilliseconds(ReadFallbackInterval())
         };
         _refreshTimer.Tick += OnRefreshTick;
+        _taskManagerFallbackTimer = new DispatcherTimer(DispatcherPriority.Background, owner.Dispatcher) {
+            Interval = TimeSpan.FromMilliseconds(300)
+        };
+        _taskManagerFallbackTimer.Tick += OnTaskManagerFallbackTick;
         // Background music starts only once the startup splash is over (released in the refresh below).
         ModMusic.MusicHoldStart();
     }
@@ -234,6 +244,7 @@ internal sealed partial class GlassShellIntegration : IDisposable {
         LauncherAccountSession.SessionChanged += OnAccountSessionChanged;
         LauncherApplicationServices.LaunchProgressChanged += OnLaunchProgressChanged;
         LunarLaunchService.StatusChanged += OnLunarLaunchStatusChanged;
+        LauncherApplicationServices.TaskManager.Changed += OnTaskManagerChanged;
         View.ThemeToggleRequested += OnThemeToggle;
         View.MinimizeRequested += OnMinimize;
         View.CloseRequested += OnClose;
@@ -359,6 +370,60 @@ internal sealed partial class GlassShellIntegration : IDisposable {
     private void OnAccountSessionChanged(object? sender, EventArgs args) => RequestRefresh(RefreshReason.Instance);
     private void OnLaunchProgressChanged(object? sender, LaunchProgressChangedEventArgs args) => RequestRefresh(RefreshReason.Launch);
     private void OnLunarLaunchStatusChanged(object? sender, LunarLaunchStatus status) => RequestRefresh(RefreshReason.Launch);
+    private void OnTaskManagerChanged(TaskManagerChange change) {
+        // Progress callbacks arrive on loader worker threads. Only this flag is
+        // safe to read off the UI thread; the queued change is applied after
+        // marshalling back to the dispatcher.
+        if (!_taskManagerVisible) return;
+        _taskManagerChanges.Enqueue(change);
+        ScheduleTaskManagerUpdate();
+    }
+
+    private void OnTaskManagerFallbackTick(object? sender, EventArgs args) {
+        if (_disposed || _directPage?.Page != FormMain.PageType.TaskManager || _taskManager is null) return;
+        _taskManagerChanges.Enqueue(new(TaskManagerChangeKind.Reconcile));
+        ScheduleTaskManagerUpdate();
+    }
+
+    private void ScheduleTaskManagerUpdate() {
+        if (Interlocked.Exchange(ref _taskManagerUpdateScheduled, 1) != 0) return;
+        if (_disposed || _owner.Dispatcher.HasShutdownStarted) {
+            Interlocked.Exchange(ref _taskManagerUpdateScheduled, 0);
+            return;
+        }
+        try {
+            _owner.Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(ApplyTaskManagerChanges));
+        } catch (InvalidOperationException) {
+            Interlocked.Exchange(ref _taskManagerUpdateScheduled, 0);
+        }
+    }
+
+    private void ApplyTaskManagerChanges() {
+        Interlocked.Exchange(ref _taskManagerUpdateScheduled, 0);
+        if (_disposed || _directPage?.Page != FormMain.PageType.TaskManager || _taskManager is null) {
+            while (_taskManagerChanges.TryDequeue(out _)) { }
+            return;
+        }
+        List<TaskManagerChange>? changes = null;
+        bool reconcile = false;
+        while (_taskManagerChanges.TryDequeue(out TaskManagerChange change)) {
+            if (change.Kind == TaskManagerChangeKind.Reconcile) reconcile = true;
+            else (changes ??= new()).Add(change);
+        }
+        if (changes is not null) _taskManager.ApplyChanges(changes);
+        if (reconcile) _taskManager.RefreshHeads();
+        UpdateTaskManagerChrome();
+    }
+
+    private void UpdateTaskManagerChrome() {
+        if (_taskManager is not { } page) return;
+        View.SetSidebarProgress(page.Metrics.HasActiveTasks ? page.Metrics.Progress : null);
+        if (!page.HasItems && _directPage?.Page == FormMain.PageType.TaskManager &&
+            _owner.PageCurrent.Page == FormMain.PageType.TaskManager) {
+            _taskManagerFallbackTimer.Stop();
+            _owner.PageBack();
+        }
+    }
     private void OnGameActivityChanged() {
         LauncherApplicationServices.NotifyLaunchProgress("game", ModWatcher.HasRunningMinecraft ? "running" : "stopped");
         RequestRefresh(RefreshReason.GameActivity);
@@ -414,6 +479,7 @@ internal sealed partial class GlassShellIntegration : IDisposable {
         hash = Mix(hash, _toasts?.Children.Count ?? 0);
         hash = Mix(hash, _directMessage is null ? 0 : 1);
         hash = Mix(hash, _lastActiveModal?.GetType().GetHashCode() ?? 0);
+        hash = Mix(hash, _pageRefreshDirty ? 1 : 0);
         return hash;
     }
 
@@ -474,7 +540,7 @@ internal sealed partial class GlassShellIntegration : IDisposable {
             return;
         }
         if ((reasons & (RefreshReason.Page | RefreshReason.Instance | RefreshReason.Launch |
-            RefreshReason.GameActivity | RefreshReason.Theme | RefreshReason.ToastModal)) != 0)
+            RefreshReason.GameActivity)) != 0)
             _pageRefreshDirty = true;
         _pendingRefreshReasons |= reasons;
         _pendingForcePreferences |= forcePreferences;
@@ -724,9 +790,11 @@ internal sealed partial class GlassShellIntegration : IDisposable {
             View.SetPageContent(HomePage);
             _runtime?.RequestRecentWorldRefresh();
         } else if (route.Page == FormMain.PageType.TaskManager) {
+            _taskManagerVisible = true;
             TaskManager.Open();
             View.SetPageContent(TaskManager);
             View.SetSidebarProgress(TaskManager.Metrics.HasActiveTasks ? TaskManager.Metrics.Progress : null);
+            _taskManagerFallbackTimer.Start();
         } else if (route.Page == FormMain.PageType.Link) {
             TerracottaPage.Open();
             View.SetPageContent(TerracottaPage);
@@ -758,6 +826,12 @@ internal sealed partial class GlassShellIntegration : IDisposable {
     }
 
     private void LeaveDirectPage() {
+        if (_directPage?.Page == FormMain.PageType.TaskManager) {
+            _taskManagerVisible = false;
+            _taskManagerFallbackTimer.Stop();
+            _taskManager?.Leave();
+            while (_taskManagerChanges.TryDequeue(out _)) { }
+        }
         if (_directPage?.Page == FormMain.PageType.InstanceSelect) _instanceSelection?.Leave();
         _activeLocalResources?.Leave();
         _activeLocalResources = null;
@@ -778,10 +852,9 @@ internal sealed partial class GlassShellIntegration : IDisposable {
     }
 
     private void RefreshTaskManager() {
-        if (_owner.GlassPageCode != (int)FormMain.PageType.TaskManager) return;
+        if (_directPage?.Page != FormMain.PageType.TaskManager) return;
         TaskManager.Refresh();
-        View.SetSidebarProgress(TaskManager.Metrics.HasActiveTasks ? TaskManager.Metrics.Progress : null);
-        if (!TaskManager.HasItems) _owner.PageBack();
+        UpdateTaskManagerChrome();
     }
 
     private ScrollViewer? ActiveBackToTopScroll => _activeJava?.Scroll ?? ActiveWorkspaceScroll ?? (_directPage switch {
@@ -1188,11 +1261,6 @@ internal sealed partial class GlassShellIntegration : IDisposable {
         }
         GlassRefreshDiagnostics.RecordRegionsDecision(hit, railAnimating);
         if (hit) return;
-        _lastRefreshRegionEpoch = _refreshRegionEpoch;
-        _lastRefreshSurfaces = surfaces;
-        _lastRefreshDesktop = desktop;
-        _lastRefreshRailAnimating = railAnimating;
-        _lastRefreshReserveInset = reserveInset;
         // Exclude the wallpaper panel from native sampling while retaining rail Acrylic.
         using (GlassRefreshDiagnostics.BeginSubstep("RefreshRegions.SetRegions", GlassRefreshDiagnostics.CurrentReasons))
         {
@@ -1201,12 +1269,21 @@ internal sealed partial class GlassShellIntegration : IDisposable {
             // the layered window's antialiased alpha mask owns its rounded outer edge.
             _windowRegion?.SetRegions(View.GetWindowHitRegions().Select(surface => surface with { CornerRadius = 0 }));
         }
-        if (surfaces.Count < 2) return;
-        Rect rail = surfaces[0].Bounds;
-        Rect body = surfaces[1].Bounds;
-        Rect controls = surfaces.Count > 2 ? surfaces[2].Bounds : new Rect(body.Right, body.Top, 0, 0);
-        using (GlassRefreshDiagnostics.BeginSubstep("RefreshRegions.ResizeGrips", GlassRefreshDiagnostics.CurrentReasons))
-            UpdateResizeGrips(rail, body, controls);
+        if (surfaces.Count >= 2)
+        {
+            Rect rail = surfaces[0].Bounds;
+            Rect body = surfaces[1].Bounds;
+            Rect controls = surfaces.Count > 2 ? surfaces[2].Bounds : new Rect(body.Right, body.Top, 0, 0);
+            using (GlassRefreshDiagnostics.BeginSubstep("RefreshRegions.ResizeGrips", GlassRefreshDiagnostics.CurrentReasons))
+                UpdateResizeGrips(rail, body, controls);
+        }
+
+        // 全部原生调用成功后再提交缓存，避免一次瞬态失败把未应用的状态锁成“命中”。
+        _lastRefreshRegionEpoch = _refreshRegionEpoch;
+        _lastRefreshSurfaces = surfaces;
+        _lastRefreshDesktop = desktop;
+        _lastRefreshRailAnimating = railAnimating;
+        _lastRefreshReserveInset = reserveInset;
     }
     private static bool SameRegions(IReadOnlyList<GlassWindowRegion> left, IReadOnlyList<GlassWindowRegion> right)
     {
@@ -1548,6 +1625,7 @@ internal sealed partial class GlassShellIntegration : IDisposable {
     public void Dispose() {
         if (_disposed) return;
         _disposed = true;
+        _taskManagerVisible = false;
         GlassCommandChrome.SetToolTipScrollTracking(_root, false);
         _visualizer?.Update(false, false, GlassAudioVisualizer.SpectrumStyle.Bars);
         _music?.CloseCard(immediate: true);
@@ -1557,6 +1635,9 @@ internal sealed partial class GlassShellIntegration : IDisposable {
         if (_backdrop is not null) { _backdrop.StatusChanged -= OnBackdropChanged; _backdrop.Dispose(); }
         _windowRegion?.Dispose();
         _refreshTimer.Stop(); _refreshTimer.Tick -= OnRefreshTick;
+        _taskManagerFallbackTimer.Stop(); _taskManagerFallbackTimer.Tick -= OnTaskManagerFallbackTick;
+        _taskManager?.Leave();
+        while (_taskManagerChanges.TryDequeue(out _)) { }
         if (_savedAppToolTip && Application.Current is { } app) {
             if (_hadOriginalAppToolTip) app.Resources[typeof(ToolTip)] = _originalAppToolTip;
             else app.Resources.Remove(typeof(ToolTip));
@@ -1590,6 +1671,7 @@ internal sealed partial class GlassShellIntegration : IDisposable {
         LauncherAccountSession.SessionChanged -= OnAccountSessionChanged;
         LauncherApplicationServices.LaunchProgressChanged -= OnLaunchProgressChanged;
         LunarLaunchService.StatusChanged -= OnLunarLaunchStatusChanged;
+        LauncherApplicationServices.TaskManager.Changed -= OnTaskManagerChanged;
         if (_runtime is not null) _runtime.AccountRequested -= OnAccountRequested;
         View.ThemeToggleRequested -= OnThemeToggle;
         View.MinimizeRequested -= OnMinimize; View.CloseRequested -= OnClose;

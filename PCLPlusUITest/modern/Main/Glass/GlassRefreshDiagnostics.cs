@@ -82,6 +82,18 @@ internal static class GlassRefreshDiagnostics
     private static long _fallbackSuppressed;
     private static long _faultDroppedRequests;
     private static readonly ThreadLocal<List<SubstepScope>> ScopeStack = new(() => new List<SubstepScope>(16));
+    private static readonly long TaskLongFrameTicks = (long)(Stopwatch.Frequency * 0.032);
+    private static long _taskFrameWatchStarted;
+    private static long _taskFrameLast;
+    private static long _taskLongStart;
+    private static long _taskLongEnd;
+    private static int _taskLongFrames;
+    private static long _taskLongTotalTicks;
+    private static long _taskLongMaxTicks;
+    private static int _taskLongRunCount;
+    private static int _taskLongRunFrames;
+    private static long _taskLongRunMaxTicks;
+    private static StreamWriter? _taskFrameWriter;
 
     internal static bool IsEnabled => Enabled;
     internal static RefreshReason CurrentReasons => _currentReasons;
@@ -97,11 +109,127 @@ internal static class GlassRefreshDiagnostics
         if (!Enabled) return;
         try
         {
-            lock (Gate) WriteSummary();
+            lock (Gate)
+            {
+                CompleteTaskLongRun();
+                _taskFrameWriter?.Flush();
+                WriteSummary();
+            }
         }
         catch
         {
         }
+    }
+
+    /// <summary>Starts observing frame gaps while the task manager page is visible.</summary>
+    internal static void BeginTaskFrameWatch()
+    {
+        if (!Enabled) return;
+        lock (Gate)
+        {
+            CompleteTaskLongRun();
+            _taskFrameWatchStarted = Stopwatch.GetTimestamp();
+            _taskFrameLast = 0;
+            _taskLongStart = _taskLongEnd = 0;
+            _taskLongFrames = 0;
+            _taskLongTotalTicks = 0;
+            _taskLongMaxTicks = 0;
+        }
+    }
+
+    /// <summary>Records one rendering frame. Consecutive gaps over 32 ms form a run.</summary>
+    internal static void RecordTaskFrame()
+    {
+        if (!Enabled) return;
+        long now = Stopwatch.GetTimestamp();
+        lock (Gate)
+        {
+            if (_taskFrameLast == 0)
+            {
+                _taskFrameLast = now;
+                if (_taskFrameWatchStarted == 0) _taskFrameWatchStarted = now;
+                return;
+            }
+            long elapsed = now - _taskFrameLast;
+            _taskFrameLast = now;
+            if (elapsed > TaskLongFrameTicks)
+            {
+                if (_taskLongFrames == 0)
+                {
+                    _taskLongStart = now - elapsed;
+                    _taskLongEnd = now;
+                }
+                _taskLongFrames++;
+                _taskLongTotalTicks += elapsed;
+                _taskLongMaxTicks = Math.Max(_taskLongMaxTicks, elapsed);
+                _taskLongEnd = now;
+            }
+            else if (_taskLongFrames > 0)
+            {
+                CompleteTaskLongRun();
+            }
+        }
+    }
+
+    /// <summary>Stops observing and closes the task-frame CSV for this page visit.</summary>
+    internal static void EndTaskFrameWatch()
+    {
+        if (!Enabled) return;
+        lock (Gate)
+        {
+            CompleteTaskLongRun();
+            _taskFrameLast = 0;
+            _taskFrameWatchStarted = 0;
+            _taskFrameWriter?.Flush();
+            _taskFrameWriter?.Dispose();
+            _taskFrameWriter = null;
+        }
+    }
+
+    private static void CompleteTaskLongRun()
+    {
+        if (_taskLongFrames == 0) return;
+        _taskLongRunCount++;
+        _taskLongRunFrames += _taskLongFrames;
+        _taskLongRunMaxTicks = Math.Max(_taskLongRunMaxTicks, _taskLongMaxTicks);
+        try
+        {
+            StreamWriter writer = EnsureTaskFrameWriter();
+            double start = ToMilliseconds(_taskLongStart - _taskFrameWatchStarted);
+            double end = ToMilliseconds(_taskLongEnd - _taskFrameWatchStarted);
+            writer.WriteLine(string.Join(",", new[]
+            {
+                _taskLongRunCount.ToString(CultureInfo.InvariantCulture),
+                _taskLongFrames.ToString(CultureInfo.InvariantCulture),
+                start.ToString("F3", CultureInfo.InvariantCulture),
+                end.ToString("F3", CultureInfo.InvariantCulture),
+                (end - start).ToString("F3", CultureInfo.InvariantCulture),
+                ToMilliseconds(_taskLongTotalTicks).ToString("F3", CultureInfo.InvariantCulture),
+                ToMilliseconds(_taskLongMaxTicks).ToString("F3", CultureInfo.InvariantCulture),
+                ToMilliseconds(_taskLongFrames == 0 ? 0 : _taskLongTotalTicks / _taskLongFrames)
+                    .ToString("F3", CultureInfo.InvariantCulture)
+            }));
+            writer.Flush();
+        }
+        catch
+        {
+        }
+        _taskLongStart = _taskLongEnd = 0;
+        _taskLongFrames = 0;
+        _taskLongTotalTicks = 0;
+        _taskLongMaxTicks = 0;
+    }
+
+    private static StreamWriter EnsureTaskFrameWriter()
+    {
+        if (_taskFrameWriter is not null) return _taskFrameWriter;
+        Directory.CreateDirectory(Folder);
+        string path = Path.Combine(Folder, "task_frame_diag.csv");
+        FileInfo info = new(path);
+        _taskFrameWriter = new StreamWriter(path, append: true, new UTF8Encoding(false));
+        if (info.Length == 0)
+            _taskFrameWriter.WriteLine("run,frames,start_ms,end_ms,span_ms,total_ms,max_ms,avg_ms");
+        return _taskFrameWriter;
     }
 
     internal static void OnRefreshRequested(RefreshReason reasons, bool forcePreferences)
@@ -483,6 +611,9 @@ internal static class GlassRefreshDiagnostics
         text.AppendLine("fallback_full_refreshes=" + _fallbackFullRefreshes);
         text.AppendLine("fallback_suppressed=" + _fallbackSuppressed);
         text.AppendLine("fault_dropped_requests=" + _faultDroppedRequests);
+        text.AppendLine("task_frame_long_runs=" + _taskLongRunCount);
+        text.AppendLine("task_frame_long_frames=" + _taskLongRunFrames);
+        text.AppendLine("task_frame_long_max_ms=" + ToMilliseconds(_taskLongRunMaxTicks).ToString("F4", CultureInfo.InvariantCulture));
         text.AppendLine("top_changed_fields:");
         foreach (KeyValuePair<string, long> pair in SortChangedFields())
             text.AppendLine(pair.Key + "=" + pair.Value);

@@ -15,6 +15,7 @@ namespace PCLPlus.Core.Modules.Bedrock;
 public static class BedrockCustomPaths
 {
     private const int MaxPaths = 32;
+    private static readonly object Gate = new();
 
     private static string StorePath
     {
@@ -51,59 +52,88 @@ public static class BedrockCustomPaths
     /// <summary>添加一个目录；已存在或无法访问时返回 <c>false</c> 并给出原因。</summary>
     public static bool Add(string? path, out string? error)
     {
-        error = null;
-        var normalized = Normalize(path, requireExists: true);
-        if (normalized is null)
+        lock (Gate)
         {
-            error = "请选择一个存在的文件夹。";
-            return false;
-        }
+            error = null;
+            var normalized = Normalize(path, requireExists: true);
+            if (normalized is null)
+            {
+                error = "请选择一个存在的文件夹。";
+                return false;
+            }
+            if (IsFileSystemRoot(normalized))
+            {
+                error = "请选择具体的游戏目录，不能选择磁盘根目录。";
+                return false;
+            }
 
-        var paths = Load().ToList();
-        if (paths.Any(item => string.Equals(item, normalized, StringComparison.OrdinalIgnoreCase)))
-        {
-            error = "这个目录已经在自定义路径里了。";
-            return false;
-        }
+            var paths = Load().ToList();
+            if (paths.Any(item => string.Equals(item, normalized, StringComparison.OrdinalIgnoreCase)))
+            {
+                error = "这个目录已经在自定义路径里了。";
+                return false;
+            }
 
-        if (paths.Count >= MaxPaths)
-        {
-            error = $"自定义路径最多 {MaxPaths} 个，请先移除不用的目录。";
-            return false;
-        }
+            if (paths.Count >= MaxPaths)
+            {
+                error = $"自定义路径最多 {MaxPaths} 个，请先移除不用的目录。";
+                return false;
+            }
 
-        paths.Add(normalized);
-        return Save(paths, out error);
+            paths.Add(normalized);
+            return Save(paths, out error);
+        }
     }
 
     /// <summary>移除一个目录；不存在时也视为成功。</summary>
     public static bool Remove(string? path, out string? error)
     {
-        error = null;
-        // 目录可能已在资源管理器里被删除；仍然允许移除对应的旧记录。
-        var normalized = Normalize(path, requireExists: false);
-        if (normalized is null) return true;
+        lock (Gate)
+        {
+            error = null;
+            // 目录可能已在资源管理器里被删除；仍然允许移除对应的旧记录。
+            var normalized = Normalize(path, requireExists: false);
+            if (normalized is null) return true;
 
-        var paths = Load()
-            .Where(item => !string.Equals(item, normalized, StringComparison.OrdinalIgnoreCase))
-            .ToList();
-        return Save(paths, out error);
+            var paths = Load()
+                .Where(item => !string.Equals(item, normalized, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            return Save(paths, out error);
+        }
     }
 
     private static bool Save(IReadOnlyList<string> paths, out string? error)
     {
         error = null;
+        string? temporary = null;
         try
         {
             var folder = Path.GetDirectoryName(StorePath);
             if (!string.IsNullOrWhiteSpace(folder)) Directory.CreateDirectory(folder);
-            File.WriteAllText(StorePath, JsonSerializer.Serialize(paths, new JsonSerializerOptions { WriteIndented = true }));
+            string json = JsonSerializer.Serialize(paths, new JsonSerializerOptions { WriteIndented = true });
+            temporary = StorePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            File.WriteAllText(temporary, json, new System.Text.UTF8Encoding(false));
+            File.Move(temporary, StorePath, overwrite: true);
+            temporary = null;
             return true;
         }
         catch (Exception ex)
         {
             error = "保存自定义路径失败：" + ex.Message;
             return false;
+        }
+        finally
+        {
+            if (temporary is not null)
+            {
+                try
+                {
+                    if (File.Exists(temporary)) File.Delete(temporary);
+                }
+                catch
+                {
+                }
+            }
         }
     }
 
@@ -113,7 +143,8 @@ public static class BedrockCustomPaths
         foreach (var path in paths)
         {
             var normalized = Normalize(path, requireExists: false);
-            if (normalized is not null && seen.Add(normalized)) yield return normalized;
+            if (normalized is not null && !IsFileSystemRoot(normalized) && seen.Add(normalized))
+                yield return normalized;
         }
     }
 
@@ -125,11 +156,20 @@ public static class BedrockCustomPaths
         {
             var full = Path.GetFullPath(path.Trim());
             if (requireExists && !Directory.Exists(full)) return null;
+            string? root = Path.GetPathRoot(full);
+            if (!string.IsNullOrEmpty(root) && full.Length <= root.Length) return root;
             return full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         }
         catch (Exception)
         {
             return null;
         }
+    }
+
+    private static bool IsFileSystemRoot(string path)
+    {
+        string? root = Path.GetPathRoot(path);
+        return !string.IsNullOrEmpty(root)
+               && string.Equals(Path.GetFullPath(path), Path.GetFullPath(root), StringComparison.OrdinalIgnoreCase);
     }
 }

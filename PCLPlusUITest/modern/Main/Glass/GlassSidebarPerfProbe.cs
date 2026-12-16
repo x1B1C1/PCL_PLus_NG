@@ -198,6 +198,9 @@ internal static class GlassSidebarPerfProbe
                 if (!_didCollapse2 && elapsed >= 10500) { _didCollapse2 = true; Toggle(); }
                 if (elapsed >= 12500) Stop();
                 break;
+            case "hold60":
+                if (elapsed >= 60000) Stop();
+                break;
             case "rapid":
                 if (elapsed >= 1500 && _rapidToggles < 8 && elapsed >= 1500 + _rapidToggles * 300)
                 {

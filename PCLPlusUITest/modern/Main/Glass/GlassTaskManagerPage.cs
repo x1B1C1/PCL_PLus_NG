@@ -11,6 +11,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using System.Windows.Shapes;
 using PCLLF.Wpf.Glass;
 using PCLLF.Wpf.Motion;
@@ -27,7 +28,12 @@ internal sealed class GlassTaskManagerPage : ContentControl
     private readonly StackPanel _cardsPanel = new();
     private readonly TextBlock _empty;
     private readonly Dictionary<int, TaskCard> _cards = new();
+    private readonly Dictionary<int, TaskManagerItem> _items = new();
     private bool _primed;
+    private bool _frameWatchSubscribed;
+    private int _activeMetricCount;
+    private double _activeMetricProgress;
+    private DispatcherOperation? _fullRefreshOperation;
     internal GlassTaskSidebar Sidebar { get; } = new();
     internal ScrollViewer Scroll { get; }
     internal TaskTransferMetrics Metrics { get; private set; }
@@ -65,21 +71,110 @@ internal sealed class GlassTaskManagerPage : ContentControl
         _primed = false;
         Scroll.ScrollToTop();
         _service.ResetRates();
-        Refresh();
+        if (!_frameWatchSubscribed && GlassRefreshDiagnostics.IsEnabled) {
+            CompositionTarget.Rendering += OnCompositionRendering;
+            _frameWatchSubscribed = true;
+        }
+        GlassRefreshDiagnostics.BeginTaskFrameWatch();
+        Refresh(includeStages: false);
+        if (_fullRefreshOperation is not { Status: DispatcherOperationStatus.Pending })
+            _fullRefreshOperation = Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => {
+                _fullRefreshOperation = null;
+                Refresh();
+            }));
     }
+
+    internal void Leave() {
+        if (_frameWatchSubscribed) {
+            CompositionTarget.Rendering -= OnCompositionRendering;
+            _frameWatchSubscribed = false;
+        }
+        GlassRefreshDiagnostics.EndTaskFrameWatch();
+    }
+
+    private static void OnCompositionRendering(object? sender, EventArgs args) =>
+        GlassRefreshDiagnostics.RecordTaskFrame();
 
     internal void RefreshPalette() => _resources.ApplyPalette();
 
-    internal void Refresh()
-    {
-        RefreshPalette();
-        IReadOnlyList<TaskManagerItem> items = _service.ReadItems();
-        var present = items.Select(item => item.Task.Id).ToHashSet();
-        foreach (int id in _cards.Keys.Where(id => !present.Contains(id)).ToArray())
-        {
-            _cardsPanel.Children.Remove(_cards[id].View);
-            _cards.Remove(id);
+    internal void Refresh() => Refresh(includeStages: true);
+
+    /// <summary>Applies the task notifications received since the previous frame.</summary>
+    internal void ApplyChanges(IReadOnlyList<TaskManagerChange> changes) {
+        if (changes.Count == 0) return;
+        bool touched = false;
+        bool reconcile = false;
+        var pending = new Dictionary<int, ModLoader.LoaderBase>();
+        var removed = new HashSet<int>();
+        foreach (TaskManagerChange change in changes) {
+            if (change.Kind == TaskManagerChangeKind.Reconcile) {
+                reconcile = true;
+                continue;
+            }
+            if (change.Task is not { } task) continue;
+            int taskId = task.Uuid;
+            switch (change.Kind) {
+                case TaskManagerChangeKind.Added:
+                case TaskManagerChangeKind.Changed:
+                    removed.Remove(taskId);
+                    pending[taskId] = task;
+                    break;
+                case TaskManagerChangeKind.Retiring:
+                    if (!change.Keep || !_service.IsVisibleTask(task)) {
+                        pending.Remove(taskId);
+                        removed.Add(taskId);
+                    } else {
+                        removed.Remove(taskId);
+                        pending[taskId] = task;
+                    }
+                    break;
+                case TaskManagerChangeKind.Removed:
+                    pending.Remove(taskId);
+                    removed.Add(taskId);
+                    break;
+            }
         }
+        foreach (int taskId in removed) {
+            if (_cards.ContainsKey(taskId)) touched = true;
+            RemoveCard(taskId);
+        }
+        bool added = false;
+        foreach (ModLoader.LoaderBase task in pending.Values.OrderByDescending(task => task.Uuid)) {
+            if (!_service.IsVisibleTask(task)) {
+                if (_cards.ContainsKey(task.Uuid)) touched = true;
+                RemoveCard(task.Uuid);
+                continue;
+            }
+            Upsert(task, _service.ReadItem(task, includeStages: true), ref added);
+            touched = true;
+        }
+        if (reconcile) {
+            RefreshHeads();
+            touched = false;
+        }
+        if (touched) FinishUpdate();
+    }
+
+    /// <summary>Lightweight reconciliation for the shell's safety-net tick; stages stay untouched.</summary>
+    internal void RefreshHeads() {
+        Reconcile(_service.ReadItems(includeStages: false), includeStages: false, startAnimation: false);
+    }
+
+    private void Refresh(bool includeStages) {
+        if (_fullRefreshOperation is { Status: DispatcherOperationStatus.Pending } pending) {
+            pending.Abort();
+            _fullRefreshOperation = null;
+        }
+        RefreshPalette();
+        IReadOnlyList<TaskManagerItem> items = _service.ReadItems(includeStages);
+        if (!includeStages) {
+            items = items.Select(item => _items.TryGetValue(item.Task.Id, out TaskManagerItem previous)
+                ? item with { Stages = previous.Stages } : item).ToArray();
+        }
+        var present = items.Select(item => item.Task.Id).ToHashSet();
+        foreach (int id in _cards.Keys.Where(id => !present.Contains(id)).ToArray()) RemoveCard(id);
+        _activeMetricCount = 0;
+        _activeMetricProgress = 0;
 
         var added = new List<UIElement>();
         for (int index = 0; index < items.Count; index++)
@@ -92,14 +187,90 @@ internal sealed class GlassTaskManagerPage : ContentControl
                 _cardsPanel.Children.Insert(index, card.View);
                 added.Add(card.View);
             }
-            card.Update(item, this);
+            card.Update(item, this, includeStages);
+            _items[item.Task.Id] = item;
+            AddMetric(item);
         }
 
         if (_primed && added.Count > 0) StaggeredEntrance.Play(added);
         _primed = true;
         _empty.Visibility = HasItems ? Visibility.Collapsed : Visibility.Visible;
-        Metrics = _service.SampleTransfers(items);
+        FinishUpdate();
+    }
+
+    private void Reconcile(IReadOnlyList<TaskManagerItem> items, bool includeStages, bool startAnimation) {
+        if (!includeStages) {
+            items = items.Select(item => _items.TryGetValue(item.Task.Id, out TaskManagerItem previous)
+                ? item with { Stages = previous.Stages } : item).ToArray();
+        }
+        var present = items.Select(item => item.Task.Id).ToHashSet();
+        foreach (int id in _cards.Keys.Where(id => !present.Contains(id)).ToArray()) RemoveCard(id);
+        _activeMetricCount = 0;
+        _activeMetricProgress = 0;
+        var added = new List<UIElement>();
+        foreach (TaskManagerItem item in items) {
+            if (!_cards.ContainsKey(item.Task.Id)) {
+                var card = new TaskCard(this, item.Task);
+                _cards.Add(item.Task.Id, card);
+                _cardsPanel.Children.Insert(InsertIndex(item.Task.Id), card.View);
+                added.Add(card.View);
+                card.Update(item, this, includeStages);
+            } else {
+                _cards[item.Task.Id].Update(item, this, includeStages);
+            }
+            _items[item.Task.Id] = item;
+            AddMetric(item);
+        }
+        if (startAnimation && _primed && added.Count > 0) StaggeredEntrance.Play(added);
+        _primed = true;
+        FinishUpdate();
+    }
+
+    private void Upsert(ModLoader.LoaderBase task, TaskManagerItem item, ref bool added) {
+        int taskId = item.Task.Id;
+        if (!_cards.TryGetValue(taskId, out TaskCard? card)) {
+            card = new TaskCard(this, item.Task);
+            _cards.Add(taskId, card);
+            _cardsPanel.Children.Insert(InsertIndex(taskId), card.View);
+            added = true;
+        }
+        card.Update(item, this, updateStages: true);
+        if (_items.TryGetValue(taskId, out TaskManagerItem? previous)) RemoveMetric(previous);
+        _items[taskId] = item;
+        AddMetric(item);
+    }
+
+    private int InsertIndex(int taskId) {
+        int index = 0;
+        foreach (int existing in _items.Keys) if (existing > taskId) index++;
+        return index;
+    }
+
+    private void RemoveCard(int taskId) {
+        if (_cards.Remove(taskId, out TaskCard? card)) _cardsPanel.Children.Remove(card.View);
+        if (_items.Remove(taskId, out TaskManagerItem? item)) RemoveMetric(item);
+    }
+
+    private void FinishUpdate() {
+        _empty.Visibility = HasItems ? Visibility.Collapsed : Visibility.Visible;
+        Metrics = _service.SampleTransfers(_activeMetricCount, _activeMetricProgress);
         Sidebar.Refresh(Metrics);
+    }
+
+    private static bool IsMetricTask(TaskManagerItem item) =>
+        item.Task.State is ApplicationTaskState.Waiting or ApplicationTaskState.Running ||
+        item.Task.WorkloadActive == true;
+
+    private void AddMetric(TaskManagerItem item) {
+        if (!IsMetricTask(item)) return;
+        _activeMetricCount++;
+        _activeMetricProgress += item.Task.Progress;
+    }
+
+    private void RemoveMetric(TaskManagerItem item) {
+        if (!IsMetricTask(item)) return;
+        _activeMetricCount--;
+        _activeMetricProgress -= item.Task.Progress;
     }
 
     private Style StyleOf(string key) => _resources.Style(key);
@@ -131,7 +302,7 @@ internal sealed class GlassTaskManagerPage : ContentControl
             _percent = owner.PlainText(string.Empty); _percent.FontSize = 13; _percent.FontWeight = FontWeights.SemiBold; _percent.VerticalAlignment = VerticalAlignment.Center; _percent.Margin = new Thickness(12, 0, 8, 0);
             _cancel = new Button { Content = "取消", Style = owner.StyleOf("GlassPresentationButton"), Height = 28, MinHeight = 28, Padding = new Thickness(12, 0, 12, 0), FontSize = 12.5 };
             AutomationProperties.SetName(_cancel, "取消任务：" + task.Name);
-            _cancel.Click += (_, _) => { owner._service.CloseOrCancel(_taskId); owner.Refresh(); };
+            _cancel.Click += (_, _) => owner._service.CloseOrCancel(_taskId);
 
             var heading = new DockPanel { HorizontalAlignment = HorizontalAlignment.Left };
             DockPanel.SetDock(_state, Dock.Right);
@@ -159,7 +330,7 @@ internal sealed class GlassTaskManagerPage : ContentControl
             AutomationProperties.SetName(View, task.Name ?? string.Empty);
         }
 
-        internal void Update(TaskManagerItem item, GlassTaskManagerPage owner)
+        internal void Update(TaskManagerItem item, GlassTaskManagerPage owner, bool updateStages)
         {
             ApplicationTaskSnapshot task = item.Task;
             if (_title.Text != task.Name)
@@ -172,8 +343,9 @@ internal sealed class GlassTaskManagerPage : ContentControl
             double progress = Math.Clamp(task.Progress, 0, 1);
             _progress.Value = progress;
             bool failed = task.State == ApplicationTaskState.Failed;
-            _percent.Text = failed ? string.Empty : Math.Floor(progress * 100) + "%";
-            _state.Text = item.Cancelling ? "取消中" : task.State switch
+            string percent = failed ? string.Empty : Math.Floor(progress * 100) + "%";
+            if (_percent.Text != percent) _percent.Text = percent;
+            string state = item.Cancelling ? "取消中" : task.State switch
             {
                 ApplicationTaskState.Waiting => "等待中",
                 ApplicationTaskState.Running => "进行中",
@@ -181,13 +353,19 @@ internal sealed class GlassTaskManagerPage : ContentControl
                 ApplicationTaskState.Succeeded => "已完成",
                 _ => "已取消"
             };
-            _progress.Visibility = failed ? Visibility.Collapsed : Visibility.Visible;
-            _error.Visibility = failed ? Visibility.Visible : Visibility.Collapsed;
-            _error.Text = item.Error ?? string.Empty;
-            _cancel.Content = failed ? "关闭" : "取消";
-            _cancel.IsEnabled = item.CanClose;
-            _cancel.ToolTip = item.ActionHint;
+            if (_state.Text != state) _state.Text = state;
+            Visibility progressVisibility = failed ? Visibility.Collapsed : Visibility.Visible;
+            if (_progress.Visibility != progressVisibility) _progress.Visibility = progressVisibility;
+            Visibility errorVisibility = failed ? Visibility.Visible : Visibility.Collapsed;
+            if (_error.Visibility != errorVisibility) _error.Visibility = errorVisibility;
+            string error = item.Error ?? string.Empty;
+            if (_error.Text != error) _error.Text = error;
+            string action = failed ? "关闭" : "取消";
+            if (!Equals(_cancel.Content, action)) _cancel.Content = action;
+            if (_cancel.IsEnabled != item.CanClose) _cancel.IsEnabled = item.CanClose;
+            if (!Equals(_cancel.ToolTip, item.ActionHint)) _cancel.ToolTip = item.ActionHint;
 
+            if (!updateStages) return;
             while (_stages.Count > item.Stages.Count)
             {
                 _stages.RemoveAt(_stages.Count - 1);
@@ -216,6 +394,8 @@ internal sealed class GlassTaskManagerPage : ContentControl
         internal FrameworkElement View { get; }
 
         private TaskStage? _current;
+        private bool? _active;
+        private bool? _glyphSucceeded;
 
         internal TaskRow(GlassTaskManagerPage owner)
         {
@@ -245,10 +425,13 @@ internal sealed class GlassTaskManagerPage : ContentControl
         {
             if (stage == _current) return;
             _current = stage;
-            _name.Text = stage.Name;
+            if (_name.Text != stage.Name) _name.Text = stage.Name;
             bool active = stage.State is TaskStageState.Running or TaskStageState.Cancelling;
-            _name.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
-            _name.SetResourceReference(TextBlock.ForegroundProperty, active ? "GlassPresentationText" : "GlassPresentationSecondary");
+            if (_active != active) {
+                _active = active;
+                _name.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
+                _name.SetResourceReference(TextBlock.ForegroundProperty, active ? "GlassPresentationText" : "GlassPresentationSecondary");
+            }
             string? badge = stage.State switch
             {
                 TaskStageState.Running when stage.Progress is double progress => Math.Floor(Math.Clamp(progress, 0, 1) * 100) + "%",
@@ -262,17 +445,28 @@ internal sealed class GlassTaskManagerPage : ContentControl
             };
             bool done = stage.State == TaskStageState.Succeeded;
             bool failed = stage.State == TaskStageState.Failed;
-            _glyph.Visibility = done || failed ? Visibility.Visible : Visibility.Collapsed;
+            Visibility glyphVisibility = done || failed ? Visibility.Visible : Visibility.Collapsed;
+            if (_glyph.Visibility != glyphVisibility) _glyph.Visibility = glyphVisibility;
             if (done || failed)
             {
-                _glyph.Data = done ? TaskDoneGlyph : TaskFailedGlyph;
-                _glyph.SetResourceReference(Shape.StrokeProperty, done ? "GlassPresentationText" : "GlassPresentationDanger");
+                if (_glyphSucceeded != done) {
+                    _glyphSucceeded = done;
+                    _glyph.Data = done ? TaskDoneGlyph : TaskFailedGlyph;
+                    _glyph.SetResourceReference(Shape.StrokeProperty, done ? "GlassPresentationText" : "GlassPresentationDanger");
+                }
+            } else {
+                _glyphSucceeded = null;
             }
-            _percent.Text = badge ?? string.Empty;
-            _percent.Visibility = badge is null ? Visibility.Collapsed : Visibility.Visible;
-            _waiting.Visibility = stage.State == TaskStageState.Waiting ? Visibility.Visible : Visibility.Collapsed;
-            _detail.Text = stage.Detail?.Trim() ?? string.Empty;
-            _detail.Visibility = _detail.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            string badgeText = badge ?? string.Empty;
+            if (_percent.Text != badgeText) _percent.Text = badgeText;
+            Visibility percentVisibility = badge is null ? Visibility.Collapsed : Visibility.Visible;
+            if (_percent.Visibility != percentVisibility) _percent.Visibility = percentVisibility;
+            Visibility waitingVisibility = stage.State == TaskStageState.Waiting ? Visibility.Visible : Visibility.Collapsed;
+            if (_waiting.Visibility != waitingVisibility) _waiting.Visibility = waitingVisibility;
+            string detail = stage.Detail?.Trim() ?? string.Empty;
+            if (_detail.Text != detail) _detail.Text = detail;
+            Visibility detailVisibility = detail.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (_detail.Visibility != detailVisibility) _detail.Visibility = detailVisibility;
         }
     }
 
@@ -311,6 +505,8 @@ internal sealed class GlassTaskSidebar : Grid
     private readonly SpringMotion _motion;
     private readonly Dictionary<string, TextBlock> _values = new();
     private double _target = -1;
+    private TaskTransferMetrics _lastMetrics;
+    private bool _hasMetrics;
 
     internal GlassTaskSidebar()
     {
@@ -369,14 +565,21 @@ internal sealed class GlassTaskSidebar : Grid
 
     internal void Refresh(TaskTransferMetrics metrics)
     {
+        if (_hasMetrics && metrics == _lastMetrics) return;
+        _hasMetrics = true;
+        _lastMetrics = metrics;
         double value = metrics.Progress;
-        _percent.Text = value >= 1 ? "100 %" : (value * 100).ToString("F2") + " %";
-        _values["下载速度"].Text = StringUtils.FormatByteSize(metrics.DownloadRate) + "/s";
-        _values["读取速度"].Text = StringUtils.FormatByteSize(metrics.ReadRate) + "/s";
-        _values["写入速度"].Text = StringUtils.FormatByteSize(metrics.WriteRate) + "/s";
-        _values["剩余文件"].Text = metrics.RemainingFiles + (metrics.DownloadCountEstimated ? "*" : "");
+        SetText(_percent, value >= 1 ? "100 %" : (value * 100).ToString("F2") + " %");
+        SetText(_values["下载速度"], StringUtils.FormatByteSize(metrics.DownloadRate) + "/s");
+        SetText(_values["读取速度"], StringUtils.FormatByteSize(metrics.ReadRate) + "/s");
+        SetText(_values["写入速度"], StringUtils.FormatByteSize(metrics.WriteRate) + "/s");
+        SetText(_values["剩余文件"], metrics.RemainingFiles + (metrics.DownloadCountEstimated ? "*" : ""));
         if (Math.Abs(value - _target) < .0005) return;
         _target = value;
         _motion.Retarget(value);
+    }
+
+    private static void SetText(TextBlock block, string text) {
+        if (block.Text != text) block.Text = text;
     }
 }

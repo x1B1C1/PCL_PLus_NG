@@ -2,6 +2,7 @@
 // Copyright (c) 2026 PCL Plus contributors.
 #nullable enable
 using System.Diagnostics;
+using System.Threading;
 using PCLPlus.Core.Diagnostics;
 
 namespace PCLPlus.Core.Modules.Lunar;
@@ -25,7 +26,7 @@ public static class LunarClientLocator
         "lunarclient.exe"
     ];
 
-    public static IReadOnlyList<LunarInstall> Find()
+    public static IReadOnlyList<LunarInstall> Find(CancellationToken cancellationToken = default)
     {
         var roots = new List<string>();
         Add(roots, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Lunar Client"));
@@ -37,16 +38,23 @@ public static class LunarClientLocator
         var found = new List<LunarInstall>();
         foreach (string root in roots)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             try
             {
                 foreach (string name in ExecutableNames)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     foreach (string file in Directory.EnumerateFiles(root, name, SearchOption.AllDirectories))
                     {
+                        cancellationToken.ThrowIfCancellationRequested();
                         if (found.Any(item => string.Equals(item.ExecutablePath, file, StringComparison.OrdinalIgnoreCase))) continue;
                         found.Add(new LunarInstall(file, ReadVersion(file)));
                     }
                 }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
             }
             catch (Exception error)
             {

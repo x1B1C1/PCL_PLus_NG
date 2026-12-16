@@ -2320,8 +2320,6 @@ public partial class GlassLauncherView : UserControl, IDisposable
         {
             GlassRefreshDiagnostics.RecordWallpaperForced("other");
         }
-        _lastWallpaperClipKey = clipKey;
-        _lastWallpaperClipRegions = regions;
         using var applyScope = GlassRefreshDiagnostics.BeginSubstep("UpdateWallpaperClip.Apply",
             GlassRefreshDiagnostics.CurrentReasons);
         UpdateClip(FrameClip, regions, transform);
@@ -2412,6 +2410,10 @@ public partial class GlassLauncherView : UserControl, IDisposable
             if (WindowControlsBodyBrush.Visual is not null) WindowControlsBodyBrush.Visual = null;
             if (BodyFrame.Clip is not null && !_splashActive && !_farewellActive) BodyFrame.Clip = null;
         }
+
+        // 缓存只能在全部几何/视觉更新成功后提交；否则一次瞬态异常会让后续刷新永久跳过。
+        _lastWallpaperClipKey = clipKey;
+        _lastWallpaperClipRegions = regions;
     }
 
     private readonly RectangleGeometry _playlistBody = new(), _playlistNotch = new();
@@ -2872,5 +2874,4 @@ public partial class GlassLauncherView : UserControl, IDisposable
         _navigationHoverMotions.Clear();
     }
 }
-
 

@@ -3,6 +3,8 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -22,6 +24,9 @@ public sealed class GlassLunarModulePage : GlassWorkspacePage
     private readonly Button _launch;
     private int _installCount;
     private bool _subscribed;
+    private bool _loaded;
+    private int _reloadVersion;
+    private CancellationTokenSource? _reloadCts;
 
     internal GlassLunarModulePage()
     {
@@ -72,19 +77,24 @@ public sealed class GlassLunarModulePage : GlassWorkspacePage
 
     private void OnLoaded(object sender, RoutedEventArgs args)
     {
+        _loaded = true;
         if (!_subscribed)
         {
             LunarLaunchService.StatusChanged += OnLaunchStatusChanged;
             _subscribed = true;
         }
-        Reload();
+        _ = ReloadAsync();
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs args)
     {
-        if (!_subscribed) return;
-        LunarLaunchService.StatusChanged -= OnLaunchStatusChanged;
-        _subscribed = false;
+        _loaded = false;
+        _reloadCts?.Cancel();
+        if (_subscribed)
+        {
+            LunarLaunchService.StatusChanged -= OnLaunchStatusChanged;
+            _subscribed = false;
+        }
     }
 
     private void Build()
@@ -102,7 +112,7 @@ public sealed class GlassLunarModulePage : GlassWorkspacePage
         GlassSettingRows.Row(group, "启动", "启动后只跟踪 Lunar Client 进程；启动中、运行中、已退出都会即时更新，不依赖定时器轮询。", launchBox);
 
         var refresh = GlassDialogControls.Button("刷新检测");
-        refresh.Click += (_, _) => Reload();
+        refresh.Click += (_, _) => _ = ReloadAsync();
         var website = GlassDialogControls.Button("打开官网");
         website.Click += (_, _) => LunarClientLocator.OpenWebsite();
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
@@ -122,9 +132,38 @@ public sealed class GlassLunarModulePage : GlassWorkspacePage
         _sections.Children.Add(footer);
     }
 
-    private void Reload()
+    private async Task ReloadAsync()
     {
-        IReadOnlyList<LunarInstall> installs = LunarClientLocator.Find();
+        if (!_loaded) return;
+
+        int version = ++_reloadVersion;
+        _reloadCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _reloadCts = cts;
+        _status.Text = "正在检测 Lunar Client……";
+
+        try
+        {
+            IReadOnlyList<LunarInstall> installs = await Task.Run(() => LunarClientLocator.Find(cts.Token), cts.Token);
+            if (!_loaded || cts.IsCancellationRequested || version != _reloadVersion) return;
+            ApplyInstalls(installs);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception error)
+        {
+            if (_loaded && version == _reloadVersion) _status.Text = "检测 Lunar Client 失败：" + error.Message;
+        }
+        finally
+        {
+            if (ReferenceEquals(_reloadCts, cts)) _reloadCts = null;
+            cts.Dispose();
+        }
+    }
+
+    private void ApplyInstalls(IReadOnlyList<LunarInstall> installs)
+    {
         _installCount = installs.Count;
         _status.Text = installs.Count == 0
             ? "未检测到 Lunar Client。可以从官网安装后再刷新检测。"
