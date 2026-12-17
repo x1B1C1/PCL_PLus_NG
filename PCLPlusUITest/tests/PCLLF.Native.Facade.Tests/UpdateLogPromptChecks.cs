@@ -86,7 +86,7 @@ internal static class UpdateLogPromptChecks
             {
                 Native.Set(transport, "ReadJson", new Func<string, JObject>(_ => new JObject
                 {
-                    ["tag_name"] = "v" + ModBase.VersionBaseName, ["draft"] = false, ["prerelease"] = false,
+                    ["tag_name"] = (string)Native.Static("PCL.ModLauncherUpdate", "ReleaseTagForVersion", ModBase.VersionBaseName)!, ["draft"] = false, ["prerelease"] = false,
                     ["body"] = "# 正式版完整发布说明\n\n**完整 Markdown**\n\n- 正式版功能\n"
                 }));
                 Dialog(false, (_, body, box) =>
@@ -159,7 +159,7 @@ internal static class UpdateLogPromptChecks
         var interfaceReady = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var noticeClosed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         object? oldInterface = interfaceSlot.GetValue(null), oldRelease = releaseSlot.GetValue(null), oldSource = sourceSlot.GetValue(null);
-        int major = Version.Parse(ModBase.ReleaseBaselineVersion.Split('-')[0]).Major + 1;
+        int major = int.Parse(System.Text.RegularExpressions.Regex.Match(ModBase.ReleaseBaselineVersion, @"[0-9]+").Value) + 1;
         try
         {
             Native.Cache(autoCheckKey, true);

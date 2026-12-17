@@ -9,7 +9,7 @@ internal static class FileTaskUpdateCancellationScenarios
     internal static void Run(string root)
     {
         const string executableName = "PCL-Living-Fork-99.0.0.exe";
-        const string releaseBase = "https://cnb.cool/ddzmumo/PCL-Living-Fork/-/releases/download/v99.0.0/";
+        const string releaseBase = "https://cnb.cool/x1B1C1/PCL_PLus_NG/-/releases/download/v99.0.0/";
         JObject info = new()
         {
             ["tag_name"] = "v99.0.0",

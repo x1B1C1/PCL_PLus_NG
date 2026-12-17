@@ -19,21 +19,22 @@ public static partial class ModLauncherUpdate
 
     internal static bool UsesPublishedReleaseNotes(string version, bool prerelease, ModBase.BuildTypes buildType)
     {
-        Version core = null; string preview = null;
         return buildType == ModBase.BuildTypes.Release && !prerelease && version != "dev_edition" &&
-            ParseReleaseVersion(version, ref core, ref preview) && preview == "";
+            IsRecognizedReleaseVersion(version) && !IsPrereleaseVersion(version);
     }
 
     internal static CurrentReleaseNotes ReadCurrentReleaseNotes(string version, string summary, UpdateSource source, UpdateTransport transport = null)
     {
         var result = new CurrentReleaseNotes { Version = version, Markdown = summary ?? "", Url = ModBase.LauncherReleasesUrl };
-        Version core = null; string preview = null;
-        if (version == "dev_edition" || !ParseReleaseVersion(version, ref core, ref preview) || preview != "") return result;
-        string tag = "v" + version;
+        if (version == "dev_edition" || !IsRecognizedReleaseVersion(version) || IsPrereleaseVersion(version)) return result;
+        string tag = ReleaseTagForVersion(version);
         result.Url += "/tag/" + Uri.EscapeDataString(tag);
         transport ??= new UpdateTransport();
         string exact = "https://api.github.com/repos/" + Repository + "/releases/tags/" + Uri.EscapeDataString(tag);
-        foreach (string endpoint in source == UpdateSource.Cnb ? new[] { CnbManifestUrl, exact } : new[] { exact, CnbManifestUrl })
+        string[] endpoints = GitHubOnlyReleaseChannel
+            ? new[] { exact }
+            : source == UpdateSource.Cnb ? new[] { CnbManifestUrl, exact } : new[] { exact, CnbManifestUrl };
+        foreach (string endpoint in endpoints)
         {
             try
             {

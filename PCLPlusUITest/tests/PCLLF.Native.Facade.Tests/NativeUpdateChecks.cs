@@ -10,8 +10,8 @@ namespace PCLLF.Native.Facade.Tests;
 internal static partial class NativeUpdateChecks
 {
     private const string Updater = "PCL.ModLauncherUpdate";
-    private const string GitHub = "https://github.com/DDZmumo/PCL-Living-Fork/releases/download/";
-    private const string Cnb = "https://cnb.cool/ddzmumo/PCL-Living-Fork/-/releases/download/";
+    private const string GitHub = "https://github.com/x1B1C1/PCL_PLus_NG/releases/download/";
+    private const string Cnb = "https://cnb.cool/x1B1C1/PCL_PLus_NG/-/releases/download/";
 
     internal static void Run(FixtureEnvironment environment)
     {
@@ -40,6 +40,27 @@ internal static partial class NativeUpdateChecks
         }
     }
 
+    internal static void RunWorkflow(FixtureEnvironment environment)
+    {
+        Native.Check(OperatingSystem.IsWindows(), "Updater workflow acceptance requires real Windows filesystem/process/mutex semantics.");
+        Native.Check(Native.Type(Updater).Assembly == Native.Main && Native.Main == typeof(PCL.Application).Assembly,
+            "Updater workflow acceptance must reference the actual Main, not a stand-in assembly.");
+        string root = Path.Combine(environment.Data, "updater-workflow-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            VersionsUrlsAssetsAndManifest();
+            WorkflowAndCancellation(root, Native.Main.Location);
+            environment.AssertNoForbiddenIo();
+        }
+        finally
+        {
+            Native.Check(Path.GetDirectoryName(root) == environment.Data && Path.GetFileName(root).StartsWith("updater-workflow-", StringComparison.Ordinal),
+                "Unsafe updater workflow fixture cleanup path.");
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
     private static object? Call(string method, params object?[] args) => Native.Static(Updater, method, args);
     private static bool Bool(string method, params object?[] args) => (bool)Call(method, args)!;
     private static string Hash(string path) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
@@ -55,14 +76,14 @@ internal static partial class NativeUpdateChecks
         ["name"] = name,
         ["browser_download_url"] = (cnb ? Cnb : GitHub) + Uri.EscapeDataString(tag) + "/" + Uri.EscapeDataString(name)
     };
-    private static JObject Release(string tag, long bytes, bool cnb = true)
+    private static JObject Release(string tag, long bytes, bool cnb = false)
     {
-        string name = "PCL-Living-Fork-" + tag.TrimStart('v') + ".exe";
+        string name = "PCL_Plus_NG_" + tag + ".exe";
         JObject executable = Asset(name, tag, cnb); executable["size"] = bytes;
         JObject sums = Asset("SHA256SUMS.txt", tag, cnb); sums["size"] = 200;
         return new JObject
         {
-            ["tag_name"] = tag, ["draft"] = false, ["prerelease"] = tag.Contains('-'),
+            ["tag_name"] = tag, ["draft"] = false, ["prerelease"] = (bool)Native.Static("PCL.ModLauncherUpdate", "IsPrereleaseVersion", tag)!,
             ["assets"] = new JArray(executable, sums)
         };
     }
@@ -75,18 +96,39 @@ internal static partial class NativeUpdateChecks
             ("v0.9.9", "1.0.1", false), ("v1.0.2-beta", "1.0.1", false),
             ("v1.3.5", "1.3.5-pre-1", true), ("v1.3.6", "1.3.5-pre-1", true),
             ("v1.3.4", "1.3.5-pre-1", false), ("v1.3.5-pre-2", "1.3.5-pre-1", false),
-            ("v1.3.5", "1.3.5-pre-", false)
+            ("v1.3.5", "1.3.5-pre-", false),
+            ("V1.0R", "V1.0", true), ("V1.0R", "V1.0 Beta 2", true),
+            ("V1.1", "V1.0R", true), ("V2.0", "V1.0R", true),
+            ("V1.0R", "V1.0R", false), ("V1.0", "V1.0R", false),
+            ("V1.0R(2)", "V1.0R(10)", false)
         }) Native.Check(Bool("NewerRelease", tag, current) == expected, "Release version comparison changed: " + tag + "/" + current);
         object stable = Native.Enum(Updater + "+UpdateChannel", "Stable")!;
         object preview = Native.Enum(Updater + "+UpdateChannel", "StableAndPrerelease")!;
+        foreach (var (tag, prerelease) in new[]
+        {
+            ("V1.0R", false), ("V1.0 Beta 2", true), ("V1.0 Beta 2(f)", true), ("V1.0", false), ("1.0.0-beta.3f", true)
+        }) Native.Check(Bool("IsPrereleaseVersion", tag) == prerelease, "Release type parsing changed: " + tag);
+        Native.Check(Bool("IsRecognizedReleaseVersion", "V1.0R") && Bool("IsRecognizedReleaseVersion", "V1.0 Beta 2(f)") &&
+            Bool("IsRecognizedReleaseVersion", "V1.0 Beta") &&
+            Call("ReleaseTagForVersion", "V1.0R")!.ToString() == "V1.0R" &&
+            Call("ReleaseTagForVersion", "1.3.5")!.ToString() == "v1.3.5" &&
+            ((int)Call("CompareReleaseVersions", "V1.0 Beta 2", "V1.0")! > 0) &&
+            ((int)Call("CompareReleaseVersions", "V1.0 Beta 2(f)", "V1.0 Beta 2")! > 0) &&
+            ((int)Call("CompareReleaseVersions", "V1.0R", "V1.0 Beta 2")! > 0) &&
+            ((int)Call("CompareReleaseVersions", "V1.0 Beta", "V1.0 Beta 2")! < 0) &&
+            ((int)Call("CompareReleaseVersions", "V1.0 Beta 10", "V1.0 Beta 2")! > 0) &&
+            ((int)Call("CompareReleaseVersions", "V1.0R(2)", "V1.0R(10)")! < 0) &&
+            !Bool("NewerReleaseForChannel", "V1.0 Beta 2", "V1.0", stable) &&
+            Bool("NewerReleaseForChannel", "V1.0 Beta 2", "V1.0", preview),
+            "New major/type/suffix release rules changed.");
         Native.Check(!Bool("NewerReleaseForChannel", "v1.3.5-pre-3", "1.3.4", stable) &&
             Bool("NewerReleaseForChannel", "v1.3.5-pre-3", "1.3.4", preview) &&
             (int)Call("CompareReleaseVersions", "v1.3.5-pre-10", "v1.3.5-pre-3")! > 0 &&
             (int)Call("CompareReleaseVersions", "v1.3.5", "v1.3.5-pre-10")! > 0,
             "LF50 stable/prerelease ordering changed.");
         Pass("REL-01", "all nine LF50 Test-Release comparisons and stable/prerelease ordering");
-        Native.Check(!Bool("NewerReleaseForChannel", "v" + PCL.ModBase.ReleaseBaselineVersion, "dev_edition", preview) &&
-            Bool("NewerReleaseForChannel", "v" + (Version.Parse(PCL.ModBase.ReleaseBaselineVersion.Split('-')[0]).Major + 1) + ".0.0", "dev_edition", stable) &&
+        Native.Check(!Bool("NewerReleaseForChannel", PCL.ModBase.VersionBaseName, "dev_edition", preview) &&
+            Bool("NewerReleaseForChannel", "v" + (int.Parse(System.Text.RegularExpressions.Regex.Match(PCL.ModBase.ReleaseBaselineVersion, @"[0-9]+").Value) + 1) + ".0.0", "dev_edition", stable) &&
             !Bool("NewerReleaseForChannel", "dev_edition", "1.3.4", preview), "Development edition was treated as a public version or downgraded to its baseline.");
         object pageTransport = Activator.CreateInstance(Native.Type(Updater + "+UpdateTransport"), true)!;
         Native.Set(pageTransport, "ReadReleaseList", (Func<string, JArray>)(_ => new JArray(Release("v1.3.4", 10, false), Release("v1.3.5", 10, false), Release("v1.3.5-pre-3", 10, false), Release("dev_edition", 10, false))));
@@ -112,23 +154,22 @@ internal static partial class NativeUpdateChecks
         object cnbSource = Native.Enum(Updater + "+UpdateSource", "Cnb")!;
         Native.Set(pageTransport, "ReadReleaseList", (Func<string, JArray>)(url =>
         {
-            Native.Check(url.StartsWith("https://cnb.cool/", StringComparison.Ordinal) && url.Contains("page_size=100&page=1", StringComparison.Ordinal), "CNB catalogue did not use its public paginated endpoint.");
+            Native.Check(url.StartsWith("https://api.github.com/", StringComparison.Ordinal) && url.Contains("per_page=100&page=1", StringComparison.Ordinal), "GitHub-only catalogue requested CNB instead of GitHub.");
             return new JArray(Release("v1.3.4", 10));
         }));
-        Native.Check(((List<JObject>)Call("GetPageReleases", cnbSource, preview, pageTransport)!).Count == 1, "CNB only supports the latest manifest instead of the release catalogue.");
+        Native.Check(((List<JObject>)Call("GetPageReleases", cnbSource, preview, pageTransport)!).Count == 1, "GitHub-only source selection did not fall back to the GitHub catalogue.");
         pagesRead.Clear();
         Native.Set(pageTransport, "ReadReleaseList", (Func<string, JArray>)(url =>
         {
             pagesRead.Add(url);
-            if (url.StartsWith("https://cnb.cool/", StringComparison.Ordinal)) return new JArray(Release("v1.3.4", 10));
+            if (url.StartsWith("https://cnb.cool/", StringComparison.Ordinal)) throw new InvalidOperationException("GitHub-only catalogue contacted CNB.");
             if (url.EndsWith("&page=1", StringComparison.Ordinal)) return firstPage;
             throw new IOException("Fixture second-page failure");
         }));
-        var fallbackRows = (List<JObject>)Call("GetPageReleases", githubSource, preview, pageTransport)!;
-        Native.Check(fallbackRows.Count == 1 && fallbackRows[0]["tag_name"]!.ToString() == "v1.3.4" && pagesRead.Count == 3, "Partial release catalogue was reported as complete instead of retrying the other source.");
+        Reject(() => Call("GetPageReleases", githubSource, preview, pageTransport), "GitHub-only catalogue fell back to CNB or accepted a partial page.");
         Native.Set(pageTransport, "ReadReleaseList", (Func<string, JArray>)(_ => throw new IOException("Fixture catalogue unavailable")));
         Reject(() => Call("GetPageReleases", githubSource, preview, pageTransport), "Incomplete catalogue was replaced by a latest-only list.");
-        Pass("CAT-01", "paginated public CNB/GitHub catalogues, deduplication, draft/dev exclusion, history-only releases and complete-source fallback");
+        Pass("CAT-01", "paginated GitHub-only catalogue, deduplication, draft/dev exclusion and history-only releases");
 
         foreach (string url in new[]
         {
@@ -140,8 +181,8 @@ internal static partial class NativeUpdateChecks
             "http://github.com/DDZmumo/LivingPCL2-Re/releases/download/v1.0.1/a.exe",
             "https://github.com/Other/PCL/releases/download/v1.0.1/a.exe", "https://example.com/a.exe",
             "https://github.com/DDZmumo/LivingPCL2-Re-other/releases/download/a.exe",
-            "https://github.com:444/DDZmumo/PCL-Living-Fork/releases/download/v1/a.exe",
-            "https://user@github.com/DDZmumo/PCL-Living-Fork/releases/download/v1/a.exe",
+            "https://github.com:444/x1B1C1/PCL_PLus_NG/releases/download/v1/a.exe",
+            "https://user@github.com/x1B1C1/PCL_PLus_NG/releases/download/v1/a.exe",
             GitHub + "v1/a.exe#fragment"
         }) Native.Check(!Bool("ValidAssetUrl", url), "Untrusted release URL accepted: " + url);
         Pass("REL-02", "original own/renamed repository URL guards plus CNB, userinfo, port and fragment boundaries");

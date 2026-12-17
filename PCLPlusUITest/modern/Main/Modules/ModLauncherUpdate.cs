@@ -81,13 +81,148 @@ namespace PCL
         }
 
         internal static bool NewerRelease(string Tag, string Current) => NewerReleaseForChannel(Tag, Current, UpdateChannel.Stable);
-        private static bool ParseReleaseVersion(string Value, ref Version Core, ref string Preview)
+
+        private enum ReleaseVersionType
         {
-            var Match = System.Text.RegularExpressions.Regex.Match(Value ?? "", @"\A[vV]?(\d+\.\d+\.\d+(?:\.\d+)?)(?:-([0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*))?\z");
-            if (!Match.Success || !Version.TryParse(Match.Groups[1].Value, out Core)) return false;
-            Core = new Version(Core.Major, Core.Minor, Math.Max(0, Core.Build), Math.Max(0, Core.Revision));
-            Preview = Match.Groups[2].Value;
+            Untyped = 0,
+            Beta = 1,
+            Stable = 2
+        }
+
+        private struct ParsedReleaseVersion
+        {
+            internal Version Core;
+            internal ReleaseVersionType Type;
+            internal bool IsLegacy;
+            internal int BetaNumber;
+            internal string Preview;
+            internal string Suffix;
+            internal bool IsPrerelease => Type == ReleaseVersionType.Beta;
+        }
+
+        /// <summary>
+        /// 解析单一字符串中的大版本、分支类型（R/Beta）、小版本号和后缀。
+        /// 例如 V1.0R、V1.0 Beta 2、V1.0 Beta 2(f)。旧的 1.0.0-beta.x 仍然兼容。
+        /// </summary>
+        private static bool TryParseReleaseVersion(string Value, out ParsedReleaseVersion Result)
+        {
+            Result = default;
+            string Text = (Value ?? "").Trim();
+            if (Text.Length == 0) return false;
+            var Legacy = System.Text.RegularExpressions.Regex.Match(Text,
+                @"\A[vV]?(\d+\.\d+\.\d+(?:\.\d+)?)(?:-([0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*))?\z");
+            if (Legacy.Success && Version.TryParse(Legacy.Groups[1].Value, out Version LegacyCore))
+            {
+                Result = new ParsedReleaseVersion
+                {
+                    Core = new Version(LegacyCore.Major, LegacyCore.Minor, Math.Max(0, LegacyCore.Build), Math.Max(0, LegacyCore.Revision)),
+                    IsLegacy = true,
+                    Type = Legacy.Groups[2].Value.Length == 0 ? ReleaseVersionType.Stable : ReleaseVersionType.Beta,
+                    BetaNumber = -1,
+                    Preview = Legacy.Groups[2].Value,
+                    Suffix = ""
+                };
+                return true;
+            }
+            // 旧版本号格式（三段或四段数字）出现非法预发布后缀时不能再按新格式解释。
+            if (System.Text.RegularExpressions.Regex.IsMatch(Text, @"\A[vV]?\d+\.\d+\.\d+"))
+                return false;
+
+            string Body = Text[0] is 'v' or 'V' ? Text.Substring(1) : Text;
+            var Mainline = System.Text.RegularExpressions.Regex.Match(Body, @"\A(?<core>\d+\.\d+)(?<rest>.*)\z");
+            if (!Mainline.Success || !Version.TryParse(Mainline.Groups["core"].Value, out Version NewCore)) return false;
+            string Rest = Mainline.Groups["rest"].Value;
+            Result = new ParsedReleaseVersion
+            {
+                Core = new Version(NewCore.Major, NewCore.Minor, 0, 0),
+                IsLegacy = false,
+                Type = ReleaseVersionType.Untyped,
+                BetaNumber = -1,
+                Preview = "",
+                Suffix = ""
+            };
+            if (Rest.Length == 0) return true;
+
+            var Labeled = System.Text.RegularExpressions.Regex.Match(Rest,
+                @"\A[ \t-]*(?<type>R|Beta)(?![A-Za-z])(?<tails>.*)\z",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (!Labeled.Success)
+            {
+                Result.Suffix = Rest.Trim();
+                return true;
+            }
+            Result.Type = string.Equals(Labeled.Groups["type"].Value, "R", StringComparison.OrdinalIgnoreCase)
+                ? ReleaseVersionType.Stable
+                : ReleaseVersionType.Beta;
+            string Tails = Labeled.Groups["tails"].Value;
+            if (Result.Type == ReleaseVersionType.Beta)
+            {
+                var Number = System.Text.RegularExpressions.Regex.Match(Tails, @"\A[ \t-]*(?<number>\d+)?(?<suffix>.*)\z");
+                if (Number.Success)
+                {
+                    if (Number.Groups["number"].Success && int.TryParse(Number.Groups["number"].Value, out int ParsedNumber))
+                        Result.BetaNumber = ParsedNumber;
+                    Result.Suffix = Number.Groups["suffix"].Value.Trim();
+                }
+                else
+                {
+                    Result.Suffix = Tails.Trim();
+                }
+            }
+            else
+            {
+                Result.Suffix = Tails.Trim();
+            }
             return true;
+        }
+
+        private static string[] VersionTokens(string Value)
+            => System.Text.RegularExpressions.Regex.Matches((Value ?? "").ToLowerInvariant(), "[0-9]+|[a-z]+")
+                .Cast<System.Text.RegularExpressions.Match>().Select(Item => Item.Value).ToArray();
+
+        private static int CompareVersionTokens(string[] First, string[] Second)
+        {
+            for (int Index = 0; Index <= Math.Min(First.Length, Second.Length) - 1; Index++)
+            {
+                bool FirstNumeric = char.IsDigit(First[Index][0]), SecondNumeric = char.IsDigit(Second[Index][0]);
+                int Result;
+                if (FirstNumeric && SecondNumeric)
+                {
+                    string A = First[Index].TrimStart('0'), B = Second[Index].TrimStart('0');
+                    Result = A.Length.CompareTo(B.Length);
+                    if (Result == 0) Result = string.CompareOrdinal(A, B);
+                }
+                else if (FirstNumeric != SecondNumeric) Result = FirstNumeric ? -1 : 1;
+                else Result = string.CompareOrdinal(First[Index], Second[Index]);
+                if (Result != 0) return Result;
+            }
+            return First.Length.CompareTo(Second.Length);
+        }
+
+        private static int ComparePreviewTokens(string First, string Second)
+        {
+            if (First == "" || Second == "") return First == Second ? 0 : First == "" ? 1 : -1;
+            return CompareVersionTokens(VersionTokens(First), VersionTokens(Second));
+        }
+
+        private static int CompareSuffixTokens(string First, string Second)
+        {
+            string[] FirstTokens = VersionTokens(First), SecondTokens = VersionTokens(Second);
+            if (FirstTokens.Length == 0 || SecondTokens.Length == 0)
+                return FirstTokens.Length == SecondTokens.Length ? 0 : FirstTokens.Length == 0 ? -1 : 1;
+            return CompareVersionTokens(FirstTokens, SecondTokens);
+        }
+
+        private static int LegacyBetaNumber(string Preview)
+        {
+            var Match = System.Text.RegularExpressions.Regex.Match(Preview ?? "", @"\Abeta[.-]?(\d+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            return Match.Success && int.TryParse(Match.Groups[1].Value, out int Number) ? Number : 0;
+        }
+
+        private static string LegacyBetaSuffix(string Preview)
+        {
+            var Match = System.Text.RegularExpressions.Regex.Match(Preview ?? "", @"\Abeta[.-]?\d+", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            return Match.Success ? Preview.Substring(Match.Length).TrimStart('.', '-', '_') : (Preview ?? "");
         }
         internal static int CompareReleaseVersions(string First, string Second)
         {
@@ -97,35 +232,42 @@ namespace PCL
                 int baseline = CompareReleaseVersions(firstDev ? ModBase.ReleaseBaselineVersion : First, secondDev ? ModBase.ReleaseBaselineVersion : Second);
                 return baseline != 0 ? baseline : firstDev == secondDev ? 0 : firstDev ? 1 : -1;
             }
-            Version A = null, B = null; string AP = null, BP = null;
-            if (!ParseReleaseVersion(First, ref A, ref AP) || !ParseReleaseVersion(Second, ref B, ref BP)) throw new ArgumentException("发布版本号无效。");
-            int Result = A.CompareTo(B);
+            if (!TryParseReleaseVersion(First, out ParsedReleaseVersion A) || !TryParseReleaseVersion(Second, out ParsedReleaseVersion B))
+                throw new ArgumentException("发布版本号无效。");
+            int Result = A.Core.CompareTo(B.Core);
             if (Result != 0) return Result;
-            if (AP == "" || BP == "") return AP == BP ? 0 : AP == "" ? 1 : -1;
-            var AT = System.Text.RegularExpressions.Regex.Matches(AP.ToLowerInvariant(), "[0-9]+|[a-z]+").Cast<System.Text.RegularExpressions.Match>().Select(Item => Item.Value).ToArray();
-            var BT = System.Text.RegularExpressions.Regex.Matches(BP.ToLowerInvariant(), "[0-9]+|[a-z]+").Cast<System.Text.RegularExpressions.Match>().Select(Item => Item.Value).ToArray();
-            for (int Index = 0; Index <= Math.Min(AT.Length, BT.Length) - 1; Index++)
+            if (A.IsLegacy && B.IsLegacy) return ComparePreviewTokens(A.Preview, B.Preview);
+            int TypeResult = ((int)A.Type).CompareTo((int)B.Type);
+            if (TypeResult != 0) return TypeResult;
+            if (A.Type == ReleaseVersionType.Beta)
             {
-                bool AN = char.IsDigit(AT[Index][0]), BN = char.IsDigit(BT[Index][0]);
-                if (AN && BN)
-                {
-                    string AV = AT[Index].TrimStart('0'), BV = BT[Index].TrimStart('0');
-                    Result = AV.Length.CompareTo(BV.Length);
-                    if (Result == 0) Result = string.CompareOrdinal(AV, BV);
-                }
-                else if (AN != BN) Result = AN ? -1 : 1;
-                else Result = string.CompareOrdinal(AT[Index], BT[Index]);
-                if (Result != 0) return Result;
+                int NumberResult = (A.IsLegacy ? LegacyBetaNumber(A.Preview) : A.BetaNumber)
+                    .CompareTo(B.IsLegacy ? LegacyBetaNumber(B.Preview) : B.BetaNumber);
+                if (NumberResult != 0) return NumberResult;
             }
-            return AT.Length.CompareTo(BT.Length);
+            return CompareSuffixTokens(
+                A.IsLegacy ? LegacyBetaSuffix(A.Preview) : A.Suffix,
+                B.IsLegacy ? LegacyBetaSuffix(B.Preview) : B.Suffix);
         }
         internal static bool NewerReleaseForChannel(string Tag, string Current, UpdateChannel Channel)
         {
             if (Current == "dev_edition") Current = ModBase.ReleaseBaselineVersion;
-            Version Core = null; string Preview = null;
-            if (!ParseReleaseVersion(Tag, ref Core, ref Preview) || (Preview != "" && Channel == UpdateChannel.Stable)) return false;
-            if (!ParseReleaseVersion(Current, ref Core, ref Preview)) return false;
+            if (!TryParseReleaseVersion(Tag, out ParsedReleaseVersion Candidate) || (Candidate.IsPrerelease && Channel == UpdateChannel.Stable)) return false;
+            if (!TryParseReleaseVersion(Current, out _)) return false;
             return CompareReleaseVersions(Tag, Current) > 0;
+        }
+
+        internal static bool IsPrereleaseVersion(string Value)
+            => TryParseReleaseVersion(Value, out ParsedReleaseVersion Version) && Version.IsPrerelease;
+
+        internal static bool IsRecognizedReleaseVersion(string Value)
+            => TryParseReleaseVersion(Value, out _);
+
+        internal static string ReleaseTagForVersion(string Value)
+        {
+            string Text = (Value ?? "").Trim();
+            if (Text.Length == 0 || Text == "dev_edition") return Text;
+            return Text[0] is 'v' or 'V' ? Text : "v" + Text;
         }
         internal static bool ValidAssetUrl(string Value)
         {
@@ -193,12 +335,11 @@ namespace PCL
         }
         private static void ValidateReleaseMetadata(JObject Info, UpdateChannel Channel)
         {
-            Version Parsed = null; string Preview = null;
-            if (Info is null || !ParseReleaseVersion(Info["tag_name"]?.ToString(), ref Parsed, ref Preview)) throw new Exception("发布标签不是可识别的版本号。");
+            if (Info is null || !TryParseReleaseVersion(Info["tag_name"]?.ToString(), out ParsedReleaseVersion Parsed)) throw new Exception("发布标签不是可识别的版本号。");
             foreach (string Field in new[] { "draft", "prerelease" })
                 if (Info[Field] is null || Info[Field].Type != JTokenType.Boolean) throw new Exception("更新源的发布状态无效。");
             if ((bool)Info["draft"] || (Channel == UpdateChannel.Stable && (bool)Info["prerelease"])) throw new Exception("更新源尚无符合当前通道的发布。");
-            if ((bool)Info["prerelease"] != (Preview != "")) throw new Exception("发布标记与版本号不一致。");
+            if ((bool)Info["prerelease"] != Parsed.IsPrerelease) throw new Exception("发布标记与版本号不一致。");
         }
         private static void ValidateReleaseInfo(JObject Info, bool Cnb, UpdateChannel Channel)
         {
@@ -413,7 +554,8 @@ namespace PCL
         internal static ModLoader.LoaderCombo<int> CreateUpdateDownloadTask(string Url, string Target, FileChecker Check)
         {
             string Source = new Uri(Url).Host == "cnb.cool" ? "CNB" : "GitHub";
-            string Version = System.Text.RegularExpressions.Regex.Match(Url, @"/(v[0-9.]+(?:-[0-9A-Za-z.-]+)?)/", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Groups[1].Value;
+            var VersionMatch = System.Text.RegularExpressions.Regex.Match(Url, @"/releases/download/([^/]+)/", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            string Version = VersionMatch.Success ? Uri.UnescapeDataString(VersionMatch.Groups[1].Value) : "";
             ModNet.LoaderDownload Download = new ModNet.LoaderDownload("下载启动器更新", new[] { new ModNet.NetFile(new[] { Url }, Target, Check) }) { ProgressWeight = 1 };
             return new ModLoader.LoaderCombo<int>("下载启动器更新：" + Version + "（" + Source + "）", new List<ModLoader.LoaderBase> { Download }) { OnStateChanged = ModDownloadLib.LoaderStateChangedHintOnly };
         }

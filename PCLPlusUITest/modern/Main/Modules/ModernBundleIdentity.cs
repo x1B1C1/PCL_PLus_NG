@@ -52,7 +52,7 @@ internal static class ModernBundleIdentity
         }
     }
     private static bool AllowedAssembly(string value) => value == "LivingPCL" || value == "Plain Craft Launcher 2";
-    private static bool AllowedProduct(string? value, string displayName) => value == "LivingPCL" || value == displayName;
+    private static bool AllowedProduct(string? value, string displayName) => value == "LivingPCL" || value == "PCL Living Fork" || value == displayName;
     internal static Identity Read(string path)
     {
         using FileStream file = new(path, FileMode.Open, FileAccess.Read, FileShare.Read);

@@ -28,17 +28,17 @@ namespace PCL
         #region 声明
 
         // 下列版本信息由更新器自动修改
-        public const string LfKernelVersion = "1.6.2";
-        public const string ReleaseBaselineVersion = "1.0.0-beta.32f";
-        public const bool ReleaseBaselineIsPrerelease = true;
-        public const string VersionBaseName = "1.0.0-beta.32f";
-        public const string VersionWatermark = "v1.0 Beta3(2f)";
-        public const string VersionLog = "v1.0 Beta3(2f)";
+        public const string LfKernelVersion = "1.8.0-pre-1";
+        public const string ReleaseBaselineVersion = "V1.0R";
+        public const bool ReleaseBaselineIsPrerelease = false;
+        public const string VersionBaseName = "V1.0R";
+        public const string VersionWatermark = "V1.0R";
+        public const string VersionLog = "V1.0R";
         public const string VersionInternal = VersionWatermark;
         public const string LauncherDisplayName = PCLCS.Startup.LauncherWindowActivation.ModernCaption;
-        public const string LauncherTitle = LauncherDisplayName + " NG v1.0 Beta3(2f)";
+        public const string LauncherTitle = LauncherDisplayName + " NG V1.0R";
         public const string UpdateProductId = "pclplus-launcher";
-        public const string LauncherExecutableName = "PCL_Plus NG v1.0 Beta3(2f).exe";
+        public const string LauncherExecutableName = "PCL_Plus NG V1.0R.exe";
         public const string LauncherRepository = "x1B1C1/PCL_PLus_NG";
         public const string LauncherRepositoryUrl = "https://github.com/x1B1C1/PCL_PLus_NG/";
         public const string LauncherIssuesUrl = LauncherRepositoryUrl + "issues";
@@ -47,9 +47,9 @@ namespace PCL
         public const string LauncherCnbUrl = "https://cnb.cool/" + LauncherCnbRepository;
         public const string CommitHash = ""; // Commit Hash，由 GitHub Workflow 自动替换
 #if RELEASE
-        public const int VersionCode = 442; // 发布版（含预发布）
+        public const int VersionCode = 444; // 发布版（含预发布）
 #else
-        public const int VersionCode = 443; // 快照版
+        public const int VersionCode = 445; // 快照版
 #endif
         public const string VersionDisplay = LauncherTitle;
 #if DEBUG
@@ -985,5 +985,3 @@ namespace PCL
 
     }
 }
-
-

@@ -36,7 +36,9 @@ try{
  $identity=($identityJson -join "`n")|ConvertFrom-Json
  if($identity.AssemblyName -ne 'LivingPCL' -or $identity.Product -ne 'PCL Living Fork'){throw 'Native payload branding/assembly identity mismatch'}
  $productVersion=$identity.ProductVersion
- if($productVersion -ne 'dev_edition' -and $productVersion -notmatch '\A\d+\.\d+\.\d+(?:\.\d+)?(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?\z'){throw 'The actual entry has an invalid product version'}
+  if($productVersion -ne 'dev_edition' -and
+     $productVersion -notmatch '\A\d+\.\d+\.\d+(?:\.\d+)?(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?\z' -and
+     $productVersion -notmatch '\A[vV]?\d+\.\d+(?:(?:[ \t-]*R|[ \t-]*Beta(?:[ \t-]*\d+)?)(?:[ \t-]*\([^)]*\))?)?\z'){throw 'The actual entry has an invalid product version'}
  $canonicalName='PCL-Living-Fork-'+$productVersion+'.exe'
  $canonical=Join-Path $temporary $canonicalName
  & (Join-Path $PSScriptRoot 'Build-UpdateBridge.ps1') -ExecutablePath $payload -OutputPath $canonical -DotNetPath $DotNetPath -NativeInspectorProject $NativeInspectorProject -NativeUpdaterSource $NativeUpdaterSource

@@ -4,7 +4,7 @@
 
 ## 一、本仓库
 
-- **PCL_PLus NG 自有代码**（启动桩、构建脚本、清单、品牌资源等）：MIT，全文见 `LICENSE-MIT`。
+- **PCL_PLus NG 自有代码**（构建脚本、清单、品牌资源等）：MIT，全文见 `LICENSE-MIT`。
 - **PCL 衍生代码**：PCL_PLus NG 基于 PCL 与 PCL Living Fork，属于《PCL 分发有限许可》定义的「重度使用」，继续受该许可与《PCL 存储库合理使用指南》约束，全文见 `LICENSE`。
 - 本仓库不会把 PCL 衍生代码重新许可为 MIT；MIT 仅覆盖 NG 自有部分。
 

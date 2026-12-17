@@ -1,4 +1,4 @@
-param(
+﻿param(
  [Parameter(Mandatory=$true)][string]$ExecutablePath,
  [Parameter(Mandatory=$true)][string]$OutputPath,
  [string]$DotNetPath='dotnet',
@@ -74,9 +74,13 @@ internal static class PayloadInfo { internal const string Sha256 = "$hash"; inte
   }
  }
  if(-not $compiler){throw 'Visual Studio C# compiler unavailable'}
- $icon=Join-Path (Split-Path $PSScriptRoot -Parent) 'modern/Main/Images/Branding/LivingPCL.ico'
+ $icon=Join-Path (Split-Path $PSScriptRoot -Parent) 'modern/Main/Images/Branding/PlusLogo.ico'
+ # 桥负责启动主程序载荷。主程序要求管理员权限，桥如果保持 asInvoker，
+ # 则 UseShellExecute=false 无法越过 UAC，公开的无启动柱包会无法启动。
+ # 复用主程序清单，让桥与载荷保持同一提权级别。
+ $manifest=Join-Path (Split-Path $PSScriptRoot -Parent) 'modern/Main/app.manifest'
  $compiled=Join-Path $temporary 'LivingPCL.exe'
- & $compiler /nologo /target:winexe /optimize+ ('/out:'+$compiled) ('/win32icon:'+$icon) ('/resource:'+$packed+',PCLLivingFork.Payload.gz') /reference:System.dll /reference:System.Core.dll /reference:System.Windows.Forms.dll (Join-Path $PSScriptRoot 'update-bridge/Program.cs') $info
+ & $compiler /nologo /target:winexe /optimize+ ('/out:'+$compiled) ('/win32icon:'+$icon) ('/win32manifest:'+$manifest) ('/resource:'+$packed+',PCLLivingFork.Payload.gz') /reference:System.dll /reference:System.Core.dll /reference:System.Windows.Forms.dll (Join-Path $PSScriptRoot 'update-bridge/Program.cs') $info
  if($LASTEXITCODE -ne 0){throw 'Update bridge compilation failed'}
  if([Reflection.AssemblyName]::GetAssemblyName($compiled).Name -ne 'LivingPCL' -or [Diagnostics.FileVersionInfo]::GetVersionInfo($compiled).ProductName -ne 'PCL Living Fork'){throw 'Legacy bridge identity mismatch'}
  [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($OutputPath))|Out-Null

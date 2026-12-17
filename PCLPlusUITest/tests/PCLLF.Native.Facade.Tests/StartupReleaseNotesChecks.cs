@@ -12,7 +12,7 @@ internal static class StartupReleaseNotesChecks
     {
         const string version = "1.4.0", summary = "- 汇总四个预发布版\r\n- 本次配置与世界数据修复";
         const string markdown = "# 当前版本更新\n\n**完整发布说明**\n\n- 索引与主题\n- 数据保护\n";
-        const string exact = "https://api.github.com/repos/DDZmumo/PCL-Living-Fork/releases/tags/v1.4.0";
+        const string exact = "https://api.github.com/repos/x1B1C1/PCL_PLus_NG/releases/tags/v1.4.0";
         object github = Native.Enum("PCL.ModLauncherUpdate+UpdateSource", "GitHub")!, cnb = Native.Enum("PCL.ModLauncherUpdate+UpdateSource", "Cnb")!;
         bool Uses(string name, bool preview, ModBase.BuildTypes build) => (bool)Native.Static("PCL.ModLauncherUpdate", "UsesPublishedReleaseNotes", name, preview, build)!;
         Native.Check(Uses(version, false, ModBase.BuildTypes.Release) && !Uses("dev_edition", false, ModBase.BuildTypes.Release) &&
@@ -28,9 +28,9 @@ internal static class StartupReleaseNotesChecks
         List<string> requests = new();
         object online = Read(version, cnb, url => { requests.Add(url); return url == exact ? Release() : Release("v1.4.1"); });
         Native.Check((bool)Native.Get(online, "FromRelease")! && (string)Native.Get(online, "Markdown")! == markdown &&
-            requests.Count == 2 && requests[1] == exact && !requests.Any(url => url.EndsWith("/latest", StringComparison.Ordinal)),
-            "A newer mirror release replaced the current-version startup message or bypassed the exact tag request.");
-        Native.Check((string)Native.Get(online, "Url")! == "https://github.com/DDZmumo/PCL-Living-Fork/releases/tag/v1.4.0", "Startup release page is not pinned to its displayed version.");
+            requests.Count == 1 && requests[0] == exact && !requests.Any(url => url.EndsWith("/latest", StringComparison.Ordinal)),
+            "The GitHub-only startup notes did not request the exact current tag once.");
+        Native.Check((string)Native.Get(online, "Url")! == "https://github.com/x1B1C1/PCL_PLus_NG/releases/tag/v1.4.0", "Startup release page is not pinned to its displayed version.");
         var view = (FlowDocumentScrollViewer)Activator.CreateInstance(Native.Type("PCL.ReleaseNotesView"), BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
             null, new object?[] { Native.Get(online, "Markdown"), (Action<string>)(_ => throw new Exception("No browser permitted.")) }, null)!;
         string rendered = new TextRange(view.Document.ContentStart, view.Document.ContentEnd).Text;
@@ -55,6 +55,6 @@ internal static class StartupReleaseNotesChecks
         bool canceled = false;
         try { Read(version, github, _ => throw new OperationCanceledException()); } catch (OperationCanceledException) { canceled = true; }
         Native.Check(canceled, "Canceled startup release lookup became another popup instead of stopping.");
-        Console.WriteLine("PASS startup release notes: exact current tag, preferred mirror fallback, draft/type/size checks, offline local summary, real WPF Markdown and cancellation; no HTTP, modal, profile writes or browser.");
+        Console.WriteLine("PASS startup release notes: GitHub-only exact current tag, draft/type/size checks, offline local summary, real WPF Markdown and cancellation; no HTTP, modal, profile writes or browser.");
     }
 }

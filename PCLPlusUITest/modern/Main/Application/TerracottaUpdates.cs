@@ -74,7 +74,7 @@ internal static class TerracottaUpdates
             if (Text(found, "browser_download_url") != source) unavailable = "安装包不在陶瓦联机项目的发布地址下，已拒绝。";
             else if (size is <= 0 or > TerracottaComponent.MaximumArchiveSize) unavailable = "安装包大小异常，已拒绝。";
             else if (!TerracottaComponent.IsSha256(hash)) unavailable = "上游没有为安装包提供 SHA-256 校验值，无法安全安装。";
-            else if (tag != "v" + version) unavailable = "发布标签与版本号不一致，已拒绝。";
+            else if (tag != ModLauncherUpdate.ReleaseTagForVersion(version)) unavailable = "发布标签与版本号不一致，已拒绝。";
             else package = new TerracottaRelease(version, architecture, size, hash, null, null, [source]);
         }
         return new TerracottaUpstream(version, published, notes, page, package, unavailable);

@@ -45,6 +45,7 @@ internal static class Program
         ["mod-dependency-online"] = NativeDependencyChecks.Online,
         ["mod-download-dependencies"] = _ => ModpackDownloadProcess.RunDependencyParent(),
         ["updater"] = NativeUpdateChecks.Run,
+        ["updater-workflow"] = NativeUpdateChecks.RunWorkflow,
         ["backup-resources"] = BackupResourceChecks.Run,
         ["instance-resource-sort"] = ResourceSortChecks.Run,
         ["schematic-preview"] = SchematicPreviewChecks.Run,

@@ -76,7 +76,7 @@ internal sealed class LauncherReleaseCatalog {
         bool development = version == "dev_edition";
         var unfiltered = new List<LauncherReleaseEntry> {
             new(version, ModBase.LauncherTitle, development ? "当前构建 · 本机开发版" : "当前已安装版本",
-                null, !development && version.Contains('-'), development, false, null)
+                null, !development && ModLauncherUpdate.IsPrereleaseVersion(version), development, false, null)
         };
         LatestUpdateRelease = null;
         foreach (JObject release in releases.OrderByDescending(entry => entry["tag_name"]?.ToString(), VersionComparer)) {

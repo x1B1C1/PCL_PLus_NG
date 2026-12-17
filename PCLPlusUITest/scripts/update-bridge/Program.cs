@@ -109,7 +109,7 @@ internal static class Program
         catch (Exception error)
         {
             if (Environment.GetEnvironmentVariable("PCL_UPDATE_BRIDGE_NO_UI") != "1")
-                MessageBox.Show(error.Message + "\r\n请从 https://github.com/DDZmumo/PCL-Living-Fork/releases/latest 获取最新版。",
+                MessageBox.Show(error.Message + "\r\n请从 https://github.com/x1B1C1/PCL_PLus_NG/releases/latest 获取最新版。",
                     AppName + " 更新兼容", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return 1;
         }

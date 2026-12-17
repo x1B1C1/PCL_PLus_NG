@@ -22,20 +22,26 @@ internal static class LauncherUpdatePageChecks
     internal static void Run(FixtureEnvironment environment)
     {
         StartupReleaseNotesChecks.Run();
-        Native.Check(ModBase.ReleaseBaselineIsPrerelease == ModBase.ReleaseBaselineVersion.Contains('-', StringComparison.Ordinal), "Release baseline and channel label disagree.");
+        Native.Check(ModBase.ReleaseBaselineIsPrerelease == (bool)Native.Static("PCL.ModLauncherUpdate", "IsPrereleaseVersion", ModBase.ReleaseBaselineVersion)!, "Release baseline and channel label disagree.");
         string expectedBuildLabel = ModBase.BuildType.ToString() switch { "Debug" => "开发版", "Snapshot" => "快照版", _ => ModBase.VersionBaseName == "dev_edition" ? "开发版" : ModBase.ReleaseBaselineIsPrerelease ? "预发布版" : "正式版" };
         Native.Check(ModBase.BuildTypeDisplay == expectedBuildLabel, "Release/development build label does not match its actual version.");
         object stable = Native.Enum("PCL.ModLauncherUpdate+UpdateChannel", "Stable")!;
         object preview = Native.Enum("PCL.ModLauncherUpdate+UpdateChannel", "StableAndPrerelease")!;
-        int futureMajor = Version.Parse(ModBase.ReleaseBaselineVersion.Split('-')[0]).Major + 1;
+        int futureMajor = int.Parse(System.Text.RegularExpressions.Regex.Match(ModBase.ReleaseBaselineVersion, @"[0-9]+").Value) + 1;
         string stableTag = $"v{futureMajor}.0.0", newestTag = $"v{futureMajor + 1}.0.0";
         string previewTag = stableTag + "-pre-10", olderPreviewTag = stableTag + "-pre-2";
         const string oldTag = "v0.0.0";
         bool Newer(string tag, object channel) => (bool)Native.Static("PCL.ModLauncherUpdate", "NewerReleaseForChannel", tag, "dev_edition", channel)!;
-        Native.Check(!Newer(oldTag, stable) && !Newer("v" + ModBase.ReleaseBaselineVersion, preview) && Newer(stableTag, stable) && Newer(previewTag, preview) && !Newer(previewTag, stable), "dev_edition update baseline/channel compatibility changed.");
+        Native.Check(!Newer(oldTag, stable) && !Newer(ModBase.ReleaseBaselineVersion, preview) && Newer(stableTag, stable) && Newer(previewTag, preview) && !Newer(previewTag, stable), "dev_edition update baseline/channel compatibility changed.");
         Native.Check((int)Native.Static("PCL.ModLauncherUpdate", "CompareReleaseVersions", "dev_edition", ModBase.ReleaseBaselineVersion)! > 0 &&
             (int)Native.Static("PCL.ModLauncherUpdate", "CompareReleaseVersions", "dev_edition", "dev_edition")! == 0 && !Newer("dev_edition", preview), "Development editions leaked into public release ordering.");
         Native.Check(Native.Main.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion == ModBase.VersionBaseName, "Displayed and executable product versions disagree.");
+        Native.Check((int)Native.Static("PCL.ModLauncherUpdate", "CompareReleaseVersions", "V1.0R", "V1.0 Beta 2")! > 0 &&
+            (int)Native.Static("PCL.ModLauncherUpdate", "CompareReleaseVersions", "V1.0 Beta 2", "V1.0")! > 0 &&
+            (int)Native.Static("PCL.ModLauncherUpdate", "CompareReleaseVersions", "V1.0 Beta 2(f)", "V1.0 Beta 2")! > 0 &&
+            (int)Native.Static("PCL.ModLauncherUpdate", "CompareReleaseVersions", "V1.0 Beta 10", "V1.0 Beta 2")! > 0 &&
+            (int)Native.Static("PCL.ModLauncherUpdate", "CompareReleaseVersions", "V1.1R", "V1.0R")! > 0 &&
+            (int)Native.Static("PCL.ModLauncherUpdate", "CompareReleaseVersions", "V2.0", "V1.0R")! > 0, "New release version ordering changed.");
 
         bool previousAutoCheck = Settings.Get<bool>(AutoCheckKey);
         Native.Check(bool.TryParse(Settings.GetDefault(AutoCheckKey), out bool enabled) && enabled,
@@ -121,9 +127,9 @@ internal static class LauncherUpdatePageChecks
 
     private static JObject Release(string tag)
     {
-        string file = "PCL-Living-Fork-" + tag.TrimStart('v') + ".exe";
-        return new JObject { ["tag_name"] = tag, ["draft"] = false, ["prerelease"] = tag.Contains('-'), ["body"] = "Synthetic release notes", ["assets"] = new JArray(
-            new JObject { ["name"] = file, ["size"] = 1, ["browser_download_url"] = "https://github.com/DDZmumo/PCL-Living-Fork/releases/download/" + tag + "/" + file },
-            new JObject { ["name"] = "SHA256SUMS.txt", ["size"] = 1, ["browser_download_url"] = "https://github.com/DDZmumo/PCL-Living-Fork/releases/download/" + tag + "/SHA256SUMS.txt" }) };
+        string file = "PCL_Plus_NG_" + tag + ".exe";
+        return new JObject { ["tag_name"] = tag, ["draft"] = false, ["prerelease"] = (bool)Native.Static("PCL.ModLauncherUpdate", "IsPrereleaseVersion", tag)!, ["body"] = "Synthetic release notes", ["assets"] = new JArray(
+            new JObject { ["name"] = file, ["size"] = 1, ["browser_download_url"] = "https://github.com/x1B1C1/PCL_PLus_NG/releases/download/" + tag + "/" + file },
+            new JObject { ["name"] = "SHA256SUMS.txt", ["size"] = 1, ["browser_download_url"] = "https://github.com/x1B1C1/PCL_PLus_NG/releases/download/" + tag + "/SHA256SUMS.txt" }) };
     }
 }

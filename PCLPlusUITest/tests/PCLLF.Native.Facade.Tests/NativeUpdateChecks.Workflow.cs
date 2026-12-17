@@ -20,70 +20,59 @@ internal static partial class NativeUpdateChecks
     private static void WorkflowAndCancellation(string root, string source)
     {
         const string tag = "v99.0.0";
-        const string name = "PCL-Living-Fork-99.0.0.exe";
+        const string name = "PCL_Plus_NG_v99.0.0.exe";
         string hash = Hash(source);
         long size = new FileInfo(source).Length;
-        JObject info = Release(tag, size);
+        JObject info = Release(tag, size, false);
         object transport = Transport();
         int reads = 0, downloads = 0;
         Native.Set(transport, "ReadText", new Func<string, string>(url =>
         {
-            reads++; Native.Check(url == Cnb + tag + "/SHA256SUMS.txt", "Workflow changed its confirmed manifest endpoint.");
+            reads++; Native.Check(url == GitHub + tag + "/SHA256SUMS.txt", "Workflow changed its confirmed manifest endpoint.");
             return hash + "  " + name;
         }));
         string staged = Path.Combine(root, "workflow-success.exe");
         Native.Set(transport, "Download", new Action<string, string, FileChecker>((url, target, checker) =>
         {
             downloads++;
-            Native.Check(url == Cnb + tag + "/" + name && Native.Full(target) == Native.Full(staged) &&
+            Native.Check(url == GitHub + tag + "/" + name && Native.Full(target) == Native.Full(staged) &&
                 checker.Hash == hash && checker.ActualSize == size, "Workflow lost confirmed asset URL/hash/size/target identity.");
             File.Copy(source, target);
         }));
         Native.Check((string)Call("DownloadUpdate", info, staged, transport)! == hash && Hash(staged) == hash && reads == 1 && downloads == 1,
             "Actual Main did not validate and stage the exact confirmed candidate.");
-        Pass("UPD-01", "actual Main DownloadUpdate validates confirmed release URL/name/size/SHA and real Main bytes via the production transport seam");
+        Pass("UPD-01", "actual Main DownloadUpdate validates a confirmed GitHub release URL/name/size/SHA and real Main bytes via the production transport seam");
 
         // Inspection only: preserve the actual LF updater -> LoaderCombo ->
         // LoaderDownload/NetFile graph, without opening an HTTP connection.
         string loaderTarget = Path.Combine(root, "not-started.exe");
-        var combo = (ModLoader.LoaderCombo<int>)Call("CreateUpdateDownloadTask", Cnb + tag + "/" + name, loaderTarget,
+        var combo = (ModLoader.LoaderCombo<int>)Call("CreateUpdateDownloadTask", GitHub + tag + "/" + name, loaderTarget,
             new FileChecker { Hash = hash, ActualSize = size })!;
-        Native.Check(combo.GetType().Assembly == Native.Main && combo.Name == "下载启动器更新：v99.0.0（CNB）" && combo.Loaders.Count == 1 &&
+        Native.Check(combo.GetType().Assembly == Native.Main && combo.Name == "下载启动器更新：v99.0.0（GitHub）" && combo.Loaders.Count == 1 &&
             combo.Loaders[0] is ModNet.LoaderDownload download && download.GetType().Assembly == Native.Main &&
             download.Name == "下载启动器更新" && download.Files.Count == 1 && Native.Full(download.Files.Single().LocalPath) == Native.Full(loaderTarget) &&
             !File.Exists(loaderTarget), "Actual updater download task lost its real loader/filename/source contract.");
-        Pass("UPD-02", "real updater constructs its actual Main Combo/LoaderDownload/NetFile with original name/source; task deliberately not started over HTTP");
+        Pass("UPD-02", "real updater constructs its actual Main Combo/LoaderDownload/NetFile with the GitHub source; task deliberately not started over HTTP");
 
-        // A confirmed candidate may move sources, but not change release or hash.
-        JObject otherRelease = Release("v98.0.0", size, false);
-        object wrongVersion = Transport();
-        Native.Set(wrongVersion, "ReadJson", new Func<string, JObject>(url =>
-        {
-            Native.Check(url == "https://api.github.com/repos/DDZmumo/PCL-Living-Fork/releases/tags/" + tag,
-                "Source switch requested an unconfirmed release endpoint.");
-            return otherRelease;
-        }));
-        Reject(() => Call("ReleaseForDownloadSource", info, Native.Enum(Updater + "+UpdateSource", "GitHub"), wrongVersion),
-            "Switching sources changed the confirmed release version.");
-        object mismatch = Transport(); int fallbacks = 0, attempts = 0, manifestReads = 0;
-        Native.Set(mismatch, "ReadText", new Func<string, string>(url =>
+        // NG 只发布在 GitHub：下载失败后不能转而请求 CNB，也不能留下半成品。
+        object missing = Transport(); int fallbacks = 0, attempts = 0, manifestReads = 0;
+        Native.Set(missing, "ReadText", new Func<string, string>(url =>
         {
             manifestReads++;
-            Native.Check(url == (manifestReads == 1 ? Cnb : GitHub) + tag + "/SHA256SUMS.txt", "Fallback read an unexpected hash endpoint.");
-            return (manifestReads == 1 ? hash : new string('0', 64)) + "  " + name;
+            Native.Check(url == GitHub + tag + "/SHA256SUMS.txt", "GitHub-only workflow read an unexpected hash endpoint.");
+            return hash + "  " + name;
         }));
-        Native.Set(mismatch, "ReadJson", new Func<string, JObject>(url =>
+        Native.Set(missing, "ReadJson", new Func<string, JObject>(_ =>
         {
             fallbacks++;
-            Native.Check(url.EndsWith("/releases/tags/" + tag, StringComparison.Ordinal), "Fallback changed confirmed version endpoint.");
-            return Release(tag, size, false);
+            throw new InvalidOperationException("GitHub-only download must not request another source.");
         }));
-        Native.Set(mismatch, "Download", new Action<string, string, FileChecker>((_, _, _) => { attempts++; throw new IOException("Controlled unavailable first-source download."); }));
-        string mismatchTarget = Path.Combine(root, "hash-mismatch.exe");
-        Reject(() => Call("DownloadUpdate", info, mismatchTarget, mismatch), "Different fallback-source hash was accepted.");
-        Native.Check(fallbacks == 1 && attempts == 1 && manifestReads == 2 && !File.Exists(mismatchTarget),
-            "Fallback hash mismatch downloaded or staged a second candidate.");
-        Pass("UPD-03", "actual source switch rejects different version; actual fallback rejects a different SHA before its second download");
+        Native.Set(missing, "Download", new Action<string, string, FileChecker>((_, _, _) => { attempts++; throw new IOException("Controlled GitHub download failure."); }));
+        string failedTarget = Path.Combine(root, "github-only-failure.exe");
+        Reject(() => Call("DownloadUpdate", info, failedTarget, missing), "GitHub-only download failure was swallowed.");
+        Native.Check(fallbacks == 0 && attempts == 1 && manifestReads == 1 && !File.Exists(failedTarget),
+            "GitHub-only download retried another source or staged a partial candidate.");
+        Pass("UPD-03", "actual Main DownloadUpdate keeps GitHub as the only source and leaves no partial file after a failed download");
 
         CancellationRetainsLease(root, info, hash, name);
     }
@@ -115,7 +104,7 @@ internal static partial class NativeUpdateChecks
         Native.Set(transport, "ReadText", new Func<string, string>(url =>
         {
             Interlocked.Increment(ref manifestReads);
-            Native.Check(url == Cnb + "v99.0.0/SHA256SUMS.txt", "Canceled workflow changed its confirmed manifest URL.");
+            Native.Check(url == GitHub + "v99.0.0/SHA256SUMS.txt", "Canceled workflow changed its confirmed manifest URL.");
             return hash + "  " + name;
         }));
         Native.Set(transport, "ReadJson", new Func<string, JObject>(_ => { Interlocked.Increment(ref fallbackReads); throw new InvalidOperationException("Cancellation must not request another source."); }));
@@ -127,7 +116,7 @@ internal static partial class NativeUpdateChecks
             Native.Set(transport, "Download", new Action<string, string, FileChecker>((url, destination, checker) =>
             {
                 Interlocked.Increment(ref attempts);
-                Native.Check(url == Cnb + "v99.0.0/" + name && Native.Full(destination) == Native.Full(target) && checker.Hash == hash,
+                Native.Check(url == GitHub + "v99.0.0/" + name && Native.Full(destination) == Native.Full(target) && checker.Hash == hash,
                     "Canceled workflow lost confirmed download candidate identity.");
                 entered.Set();
                 Native.Check(cancel.WaitHandle.WaitOne(5000), "Real loader cancellation did not reach the actual worker token.");

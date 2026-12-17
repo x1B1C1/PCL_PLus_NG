@@ -282,8 +282,8 @@ public static class Paths {
     /// </summary>
     public static string Base {
         get {
-            // 启动桩（PCL_Plus.Bootstrap）会把主程序放在 .pcl_cache 中，
-            // 并通过该环境变量指定真正的数据根目录。
+            // 旧版启动桩（已从仓库移除）曾通过该环境变量把 .pcl_cache 外的主程序
+            // 指向真正的数据根目录；保留读取逻辑，兼容已部署环境。
             string? bootstrapRoot = Environment.GetEnvironmentVariable("PCL_BASE_DIR");
             if (!string.IsNullOrWhiteSpace(bootstrapRoot)) {
                 return PathUtils.AddSlashSuffix(bootstrapRoot);

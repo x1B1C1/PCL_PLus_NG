@@ -151,7 +151,7 @@ internal sealed partial class GlassTerracottaPage
             TerracottaRelease selected = page.SelectedRelease;
 
             // ---------- Installed component ----------
-            _version.Text = "v" + selected.Version;
+            _version.Text = ModLauncherUpdate.ReleaseTagForVersion(selected.Version);
             _origin.Text = selected.IsBundled ? "启动器适配版本" : "手动安装的版本";
             _origin.SetResourceReference(TextBlock.ForegroundProperty, selected.IsBundled ? "GlassPresentationAccent" : "GlassPresentationCautionText");
             TerracottaHealth? health = page.Health;

@@ -25,12 +25,15 @@ if (-not [IO.File]::Exists($payload) -or $unexpected.Count -ne 0) { throw 'Slim 
 $inspectorOutput = Join-Path $output 'verification-tools'
 & $DotNetPath build (Join-Path $PSScriptRoot 'native-update-inspector/NativeUpdateInspector.csproj') -c Release --output $inspectorOutput --disable-build-servers -nodeReuse:false -m:1 -warnaserror -v:q
 if ($LASTEXITCODE -ne 0) { throw 'The slim product identity inspector failed to build.' }
-$identityText = & $DotNetPath (Join-Path $inspectorOutput 'NativeUpdateInspector.dll') $payload
+$identityText = & $DotNetPath (Join-Path $inspectorOutput 'NativeUpdateInspector.dll') $payload 'PCL_Plus'
 if ($LASTEXITCODE -ne 0) { throw 'The genuine slim bundle failed product identity checks.' }
 $identity = ($identityText -join "`n") | ConvertFrom-Json
 $version = [string]$identity.ProductVersion
-if ($version -ne 'dev_edition' -and $version -notmatch '\A\d+\.\d+\.\d+(?:\.\d+)?(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?\z') { throw 'Invalid slim product version.' }
-$fileName = 'PCL_Plus_NG_' + $(if ($DisplayVersion) { $DisplayVersion } else { 'v' + $version }) + '.exe'
+if ($version -ne 'dev_edition' -and
+    $version -notmatch '\A\d+\.\d+\.\d+(?:\.\d+)?(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?\z' -and
+    $version -notmatch '\A[vV]?\d+\.\d+(?:(?:[ \t-]*R|[ \t-]*Beta(?:[ \t-]*\d+)?)(?:[ \t-]*\([^)]*\))?)?\z') { throw 'Invalid slim product version.' }
+$display = if ($DisplayVersion) { $DisplayVersion } elseif ($version -match '^[vV]') { $version } else { 'v' + $version }
+$fileName = 'PCL_Plus_NG_' + $display + '.exe'
 $executable = Join-Path $output $fileName
 # The canonical EXE is also selected by already-published Framework launchers.
 # A native apphost cannot pass their managed assembly check, even without a runtime.
@@ -40,7 +43,7 @@ if ([Reflection.AssemblyName]::GetAssemblyName($executable).Name -cne 'LivingPCL
     [Diagnostics.FileVersionInfo]::GetVersionInfo($executable).ProductName -cnotin @('LivingPCL', 'PCL Living Fork')) {
     throw 'The public EXE must retain the old-client managed update identity.'
 }
-$archive = Join-Path $output ('PCL_Plus_NG_' + $(if ($DisplayVersion) { $DisplayVersion } else { 'v' + $version }) + '-win-x64.zip')
+$archive = Join-Path $output ('PCL_Plus_NG_' + $display + '-win-x64.zip')
 # First-install ZIP still contains the same slim native payload, named canonically.
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem

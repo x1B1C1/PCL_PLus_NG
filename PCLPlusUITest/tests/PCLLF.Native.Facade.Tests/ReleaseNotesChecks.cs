@@ -12,7 +12,7 @@ internal static class ReleaseNotesChecks
 {
     internal static void Run()
     {
-        const string markdown = "# 更新说明\n\n修复 **粗体**、*斜体*、~~删除~~ 和 `code`。\n\n- 第一项\n- 第二项\n\n3. 第三项\n4. 第四项\n\n> 引用内容\n\n```csharp\nvar value = 1;\n```\n\n[发布页面](https://github.com/DDZmumo/PCL-Living-Fork/releases) 与 [禁止脚本](javascript:alert(1))\n\n| 类型 | 状态 |\n| --- | --- |\n| 正式版 | 可用 |\n\n- [x] 完成\n- [ ] 待办\n";
+        const string markdown = "# 更新说明\n\n修复 **粗体**、*斜体*、~~删除~~ 和 `code`。\n\n- 第一项\n- 第二项\n\n3. 第三项\n4. 第四项\n\n> 引用内容\n\n```csharp\nvar value = 1;\n```\n\n[发布页面](https://github.com/x1B1C1/PCL_PLus_NG/releases) 与 [禁止脚本](javascript:alert(1))\n\n| 类型 | 状态 |\n| --- | --- |\n| 正式版 | 可用 |\n\n- [x] 完成\n- [ ] 待办\n";
         var opened = new List<string>();
         var view = (FlowDocumentScrollViewer)Activator.CreateInstance(Native.Type("PCL.ReleaseNotesView"), BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
             null, new object?[] { markdown, (Action<string>)opened.Add }, null)!;
@@ -51,7 +51,7 @@ internal static class ReleaseNotesChecks
         Native.Check(inlines.OfType<Span>().Any(span => span.FontWeight == FontWeights.Bold) && inlines.OfType<Span>().Any(span => span.FontStyle == FontStyles.Italic), "Emphasis did not survive Markdown rendering.");
         Hyperlink link = inlines.OfType<Hyperlink>().Single();
         link.RaiseEvent(new RequestNavigateEventArgs(link.NavigateUri, ""));
-        Native.Check(opened.SequenceEqual(new[] { "https://github.com/DDZmumo/PCL-Living-Fork/releases" }), "Release-note links did not route through the supplied browser boundary.");
+        Native.Check(opened.SequenceEqual(new[] { "https://github.com/x1B1C1/PCL_PLus_NG/releases" }), "Release-note links did not route through the supplied browser boundary.");
         string[] args = Environment.GetCommandLineArgs(); int index = Array.IndexOf(args, "--preview-path");
         if (index >= 0 && index + 1 < args.Length)
         {
